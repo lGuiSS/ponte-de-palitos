@@ -3,33 +3,61 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
 import * as THREE from 'three';
 import { apoios, comprimento } from './model.js';
-import { montarPalitos } from './palitos3d.js';
+import { montarPalitos, contornoPalito } from './palitos3d.js';
 
 const S = 0.01; // 1 unidade 3D = 100 mm
 
-function Palitos({ caixas }) {
+const geoCache = new Map();
+function geometriaPalito(len, b, t, rA, rE) {
+  const chave = `${len.toFixed(1)}|${b}|${t}|${rA ? 1 : 0}${rE ? 1 : 0}`;
+  if (!geoCache.has(chave)) {
+    const pts = contornoPalito(len, b, rA, rE, 10);
+    const forma = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * S, y * S)));
+    const prof = t * 0.98 * S;
+    const g = new THREE.ExtrudeGeometry(forma, { depth: prof, bevelEnabled: false, curveSegments: 10 });
+    g.translate(0, 0, -prof / 2);
+    g.computeVertexNormals();
+    geoCache.set(chave, g);
+  }
+  return geoCache.get(chave);
+}
+
+function GrupoPalitos({ geo, lista }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
-    caixas.forEach((c, i) => {
-      m.compose(c.pos.clone().multiplyScalar(S), c.quat, new THREE.Vector3(...c.escala).multiplyScalar(S));
+    const um = new THREE.Vector3(1, 1, 1);
+    lista.forEach((c, i) => {
+      m.compose(c.pos.clone().multiplyScalar(S), c.quat, um);
       ref.current.setMatrixAt(i, m);
       ref.current.setColorAt(i, c.cor);
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     ref.current.computeBoundingSphere();
-  }, [caixas]);
+  }, [lista]);
   return (
-    <instancedMesh key={caixas.length} ref={ref} args={[null, null, caixas.length]} castShadow receiveShadow>
-      <boxGeometry args={[1, 1, 1]} />
+    <instancedMesh key={lista.length} ref={ref} args={[geo, null, lista.length]} castShadow receiveShadow>
       <meshStandardMaterial roughness={0.75} />
     </instancedMesh>
   );
 }
 
+function Palitos({ pecas, palito }) {
+  const grupos = useMemo(() => {
+    const m = new Map();
+    for (const pc of pecas) {
+      const g = geometriaPalito(pc.len, palito.largura, palito.espessura, pc.rA, pc.rE);
+      if (!m.has(g)) m.set(g, []);
+      m.get(g).push(pc);
+    }
+    return [...m.entries()];
+  }, [pecas, palito]);
+  return grupos.map(([geo, lista], i) => <GrupoPalitos key={geo.uuid + lista.length} geo={geo} lista={lista} />);
+}
+
 function Cena({ projeto, analise, modoCor }) {
-  const { caixas, xc, yBase } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
+  const { pecas, xc, yBase, zExt } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
   const ap = apoios(projeto.nos);
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
   const W = projeto.geometria.largura;
@@ -43,11 +71,11 @@ function Cena({ projeto, analise, modoCor }) {
       <ambientLight intensity={0.55} />
       <directionalLight position={[4, 8, 5]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} />
       <hemisphereLight args={['#dbeafe', '#a16207', 0.35]} />
-      <Palitos caixas={caixas} />
+      <Palitos pecas={pecas} palito={projeto.palito} />
       {/* mesas de apoio */}
       {mesas.map((m) => (
         <mesh key={m.i} position={[m.x * S, (yBase - 10 - 150) * S, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.2, 3, (W + 200) * S]} />
+          <boxGeometry args={[1.2, 3, (2 * zExt + 160) * S]} />
           <meshStandardMaterial color="#cbd5e1" />
         </mesh>
       ))}

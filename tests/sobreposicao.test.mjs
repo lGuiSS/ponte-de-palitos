@@ -1,22 +1,38 @@
 // Verifica que nenhum palito do modelo 3D invade outro.  Rode: npm test
 import { projetoInicial, gerarTrelica, TIPOS } from '../src/model.js';
-import { montarPalitos, encontrarSobreposicoes } from '../src/palitos3d.js';
+import * as THREE from 'three';
+import { montarPalitos, encontrarSobreposicoes, contornoPalito } from '../src/palitos3d.js';
+
+// confere que a peça desenhada (posição + rotação) coincide com o contorno verificado
+function poseConfere(pc, b) {
+  const pts = contornoPalito(pc.len, b, pc.rA, pc.rE);
+  return pts.every(([u, v], i) => {
+    const P = new THREE.Vector3(u, v, 0).applyQuaternion(pc.quat).add(pc.pos);
+    const c = pc.cont[i];
+    const [x, y] = pc.plano === 'xy' ? [P.x, P.y] : [P.x, P.z];
+    return Math.abs(x - c.x) < 1e-6 && Math.abs(y - c.y) < 1e-6;
+  });
+}
 
 const casos = [];
 for (const tipo of Object.keys(TIPOS))
   for (const paineis of [4, 6, 7])
     for (const [ci, cs, d, m] of [[3, 3, 2, 2], [1, 1, 1, 1], [4, 2, 3, 1], [2, 5, 4, 3]])
       for (const altura of [120, 60])
-        casos.push({ tipo, paineis, altura, camadas: { banzo_inf: ci, banzo_sup: cs, diagonal: d, montante: m, transversina: 2 } });
+        for (const deslocamento of [57, 30, 0])
+        casos.push({ tipo, paineis, altura, deslocamento, camadas: { banzo_inf: ci, banzo_sup: cs, diagonal: d, montante: m, transversina: 2 } });
 
 let falhas = 0;
 for (const c of casos) {
   const p = projetoInicial();
   p.geometria = { ...p.geometria, tipo: c.tipo, paineis: c.paineis, altura: c.altura };
   p.camadas = c.camadas;
+  p.palito = { ...p.palito, deslocamento: c.deslocamento };
   Object.assign(p, gerarTrelica(p.geometria, p.camadas));
-  const { caixas } = montarPalitos(p, null, 'madeira');
-  const pares = encontrarSobreposicoes(caixas);
+  const { pecas } = montarPalitos(p, null, 'madeira');
+  const ruins = pecas.filter((pc) => !poseConfere(pc, p.palito.largura));
+  if (ruins.length) { falhas++; console.log('FALHA pose', JSON.stringify(c), ruins.length); continue; }
+  const pares = encontrarSobreposicoes(pecas);
   if (pares.length) {
     falhas++;
     console.log('FALHA', JSON.stringify(c), pares.length, 'pares; ex.:', pares.slice(0, 3).map((x) => x.slice(0, 2).join(' x ')).join(' | '));

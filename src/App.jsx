@@ -195,6 +195,7 @@ export default function App() {
           <Num rotulo="Comprimento do palito" valor={projeto.palito.comprimento} onChange={(v) => set('palito', 'comprimento', v)} min={20} unidade="mm" />
           <Num rotulo="Largura do palito" valor={projeto.palito.largura} onChange={(v) => set('palito', 'largura', v)} min={1} passo={0.5} unidade="mm" />
           <Num rotulo="Espessura do palito" valor={projeto.palito.espessura} onChange={(v) => set('palito', 'espessura', v)} min={0.5} passo={0.1} unidade="mm" />
+          <Num rotulo="Deslocamento das emendas" valor={projeto.palito.deslocamento ?? 57} onChange={(v) => set('palito', 'deslocamento', v)} min={0} unidade="mm" />
           <Num rotulo="Densidade" valor={projeto.palito.densidade} onChange={(v) => set('palito', 'densidade', v)} min={0.1} passo={0.05} unidade="g/cm³" />
           <Num rotulo="Módulo de elasticidade E" valor={projeto.material.E} onChange={(v) => set('material', 'E', v)} min={100} passo={100} unidade="MPa" />
           <Num rotulo="Resistência à tração" valor={projeto.material.ft} onChange={(v) => set('material', 'ft', v)} min={0.1} passo={0.5} unidade="MPa" />
