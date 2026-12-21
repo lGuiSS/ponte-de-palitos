@@ -2,13 +2,13 @@
 // - cada palito tem pontas arredondadas; nas barras, as pontas ficam centradas nos nós;
 // - em cada ligação as barras ficam deslocadas na espessura (empilhadas lado a lado),
 //   sobrepondo-se na vista lateral sem se atravessarem;
-// - barras com várias camadas usam um palito inteiro por camada;
+// - nas emendas as faces largas se tocam em planos adjacentes;
 // - transversinas passam por baixo do banzo inferior, o travamento por cima do
 //   banzo superior e a pista ocupa os intervalos entre transversinas.
 import * as THREE from 'three';
-import { apoios, espacamento, passoNos, pistaPorPainel } from './model.js';
+import { ajusteBarra, comprimento, apoios, espacamento, posicoesPista, planoDeCorte } from './model.js';
 
-const FOLGA_Z = 0.02; // mm entre camadas (só para não haver faces coincidentes)
+const FOLGA_Z = 0; // A verificação aceita faces em contato, sem descontar madeira.
 
 function corMadeira(seed) {
   const r = Math.sin(seed * 12.9898) * 43758.5453;
@@ -54,7 +54,7 @@ export function contornoPalito(len, b, rA, rE, seg = 8) {
 export function montarPalitos(projeto, analise, modoCor) {
   const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
-  const { comprimento: Ls, largura: b, espessura: t } = palito;
+  const { largura: b, espessura: t } = palito;
 
 
   const xs = nos.map((n) => n.x);
@@ -63,15 +63,15 @@ export function montarPalitos(projeto, analise, modoCor) {
   let seed = 1;
 
   const validas = barras.filter((br) => porId[br.a] && porId[br.b] && br.a !== br.b);
-  const { k, W } = espacamento(projeto);
+  const { k, W, travessa } = espacamento(projeto);
 
   /**
    * Fileira(s) de palitos ao longo de p0->p1 (p0/p1 são os extremos das peças, já
    * incluindo as pontas). eixoLarg: direção da largura; eixoEsp: direção da espessura;
-   * camadasZ: lista com a coordenada (ao longo de eixoEsp) da face de cada camada.
+   * zBase: início do conjunto de camadas ao longo de eixoEsp.
    * plano: 'xy' (barras das treliças) ou 'xz' (transversinas e pista).
    */
-  const fileira = (p0, p1, eixoLarg, eixoEsp, camadasZ, cor, tag, plano) => {
+  const fileira = (p0, p1, eixoLarg, eixoEsp, zBase, quantidade, cor, tag, plano) => {
     const dir = new THREE.Vector3().subVectors(p1, p0);
     const total = dir.length();
     if (total < 1) return;
@@ -79,17 +79,20 @@ export function montarPalitos(projeto, analise, modoCor) {
     const base = new THREE.Matrix4().makeBasis(dir, eixoLarg, eixoEsp);
     if (base.determinant() < 0) throw new Error('base de palito não é destra');
     const quat = new THREE.Quaternion().setFromRotationMatrix(base);
-    camadasZ.forEach((z0) => {
-        const len = Ls;
-        const meio = total / 2;
+    const {fileiras} = planoDeCorte(total,palito,quantidade);
+    fileiras.forEach((partes,camada) => {
+      for (const {inicio,fim,len,rA,rE,plano:nivel,transpasse} of partes) {
+        const z0 = zBase+nivel*t;
+        const meio = (inicio+fim)/2;
         const pos = p0.clone().addScaledVector(dir, meio).addScaledVector(eixoEsp, z0 + t / 2);
         // contorno no plano da peça (para a verificação de sobreposição)
-        const cont = contornoPalito(len, b, true, true).map(([u, v]) => {
+        const cont = contornoPalito(len, b, rA, rE).map(([u, v]) => {
           const P = pos.clone().addScaledVector(dir, u).addScaledVector(eixoLarg, v);
           return plano === 'xy' ? { x: P.x, y: P.y } : { x: P.x, y: P.z };
         });
         const faixa = [z0 + FOLGA_Z / 2, z0 + t - FOLGA_Z / 2];
-        pecas.push({ pos, quat, len, rA: true, rE: true, cor: cor ?? corMadeira(seed++), tag, plano, cont, faixa });
+        pecas.push({ pos, quat, len, rA, rE, cor: cor ?? corMadeira(seed++), tag, plano, cont, faixa, camada, inicio, fim, transpasse, emenda: fim<total-1e-6 });
+      }
     });
   };
 
@@ -103,17 +106,15 @@ export function montarPalitos(projeto, analise, modoCor) {
       const A = porId[br.a];
       const B = porId[br.b];
       const d = new THREE.Vector3(B.x - A.x, B.y - A.y, 0).normalize();
-      // pontas arredondadas centradas nos nós: o palito passa b/2 além de cada nó
-      const p0 = new THREE.Vector3(A.x - xc, A.y, 0).addScaledVector(d, -b / 2);
-      const p1 = new THREE.Vector3(B.x - xc, B.y, 0).addScaledVector(d, b / 2);
+      const { ponta } = ajusteBarra(comprimento(A,B),palito);
+      const p0 = new THREE.Vector3(A.x - xc, A.y, 0).addScaledVector(d, -ponta);
+      const p1 = new THREE.Vector3(B.x - xc, B.y, 0).addScaledVector(d, ponta);
       // largura no plano; o sinal mantém a base (dir, largura, espessura) destra
       const perp = new THREE.Vector3(-d.y, d.x, 0).multiplyScalar(-lado);
       const cor = modoCor === 'esforcos' ? corEsforco(analise?.barras?.[br.id]) : null;
       // face de cada camada medida ao longo de eixoEsp, a partir do plano da treliça
-      const camadasZ = [];
-      for (let j = 0; j < br.camadas; j++) camadasZ.push((k[br.id] + j) * t);
       const ini = pecas.length;
-      fileira(p0, p1, perp, eixoEsp, camadasZ, cor, `barra:${br.id}`, 'xy');
+      fileira(p0, p1, perp, eixoEsp, k[br.id]*t, br.camadas, cor, `barra:${br.id}`, 'xy');
       for (let i = ini; i < pecas.length; i++) pecas[i].pos.z += zc; // plano da treliça
     }
   }
@@ -140,10 +141,10 @@ export function montarPalitos(projeto, analise, modoCor) {
 
   const corTrans = modoCor === 'esforcos' ? new THREE.Color('#a3a3a3') : null;
   const nt = camadas.transversina;
-  const Tt = nt * t;
+  const Tt = planoDeCorte(travessa,palito,nt).planos * t;
   const X = new THREE.Vector3(1, 0, 0);
   const Y = new THREE.Vector3(0, 1, 0);
-  const zExt = Ls / 2;
+  const zExt = travessa / 2;
   const topos = [];
   for (const n of nos) {
     const naBase = n.base;
@@ -151,10 +152,8 @@ export function montarPalitos(projeto, analise, modoCor) {
     const { mx, mn } = extremos(n);
     const y0 = naBase ? mn - Tt - 0.02 : mx + 0.02;
     if (naBase) topos.push(mn - 0.02);
-    const camadasY = [];
-    for (let j = 0; j < nt; j++) camadasY.push(y0 + j * t);
     const ini = pecas.length;
-    fileira(new THREE.Vector3(n.x - xc, 0, -zExt), new THREE.Vector3(n.x - xc, 0, zExt), X, Y, camadasY, corTrans, `trans:${n.id}`, 'xz');
+    fileira(new THREE.Vector3(n.x - xc, 0, -zExt), new THREE.Vector3(n.x - xc, 0, zExt), X, Y, y0, nt, corTrans, `trans:${n.id}`, 'xz');
     for (let i = ini; i < pecas.length; i++) {
       const pc = pecas[i];
       const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
@@ -162,13 +161,12 @@ export function montarPalitos(projeto, analise, modoCor) {
     }
   }
   if (opcoes.tabuleiro && ap && topos.length) {
-    const qtd = pistaPorPainel(projeto);
-    const yT = Math.min(...topos) - t;
+
+    const yT = Math.min(...topos) - planoDeCorte(travessa,palito,1).planos*t;
     const e = zExt;
-    for (let i = 0; i < geometria.paineis * qtd; i++) {
-      const x = (Math.floor(i/qtd) + (i%qtd + 1)/(qtd+1))*passoNos(palito);
+    for (const x of posicoesPista(projeto)) {
       const ini = pecas.length;
-      fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, [yT], corTrans, 'pista', 'xz');
+      fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, yT, 1, corTrans, 'pista', 'xz');
       for (let i = ini; i < pecas.length; i++) {
         const pc = pecas[i];
         const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;

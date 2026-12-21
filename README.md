@@ -4,13 +4,25 @@ App web para alunos do ensino médio projetarem pontes de palitos de picolé sem
 
 ## O que faz
 - **Desafio por etapas** abre sem barras laterais. Ligue pontos vizinhos e clique em Testar ponte. Alterar o projeto oculta os resultados. Há também análise ao vivo.
-- **Referências** ilustram cinco treliças. Selecione um nó e escolha livremente a direção com o cursor ou informe o ângulo em graus. Os encaixes opcionais mostram onde dois palitos podem se encontrar. Esc solta a ponta. Cruzamentos sem nó não formam ligações. Cada camada usa um palito inteiro. Ajustar o comprimento redimensiona o desenho inteiro.
-- **Palitos sobrepostos nas ligações** (como no Revit): a ponta arredondada de cada palito fica centrada no nó, então a distância entre nós é o comprimento do palito menos a largura (114 − 10 = 104 mm). As peças de cada ligação ficam empilhadas lado a lado, deslocadas na espessura.
-- **3D** mostra as duas laterais, travessas e pista com palitos inteiros. O desenho idealiza as ligações nas pontas. A área de colagem precisa ser avaliada na montagem física.
-- Os arquivos antigos com geometrias livres são incompatíveis com a edição com palitos inteiros.
+- **Desenho livre**. Selecione um nó e escolha livremente a direção com o cursor ou informe o ângulo em graus. Os encaixes opcionais mostram onde dois palitos podem se encontrar. Esc solta a ponta. Cruzamentos sem nó não formam ligações. Cada camada usa um palito inteiro. Ajustar o comprimento redimensiona o desenho inteiro.
+- **No desenho livre**, a ponta arredondada de cada palito fica centrada no nó, então a distância entre nós é o comprimento do palito menos a largura (100 − 10 = 90 mm por padrão). As peças de cada ligação ficam empilhadas lado a lado, deslocadas na espessura.
+- **Desenho automático** gera Pratt, Howe, Warren, Warren com montantes ou Arco conforme o vão, altura, largura e painéis. Clique em uma barra para consultar o plano de corte. Pontas cortadas são retas. Cada emenda sobrepõe trechos em planos adjacentes da espessura, com as faces largas em contato. O padrão é a largura de um palito. O plano indica a sobreposição efetiva, limitada pelo espaço disponível para desencontrar as emendas. A faixa verde indica o contato. A contagem desconsidera o reaproveitamento de sobras. O peso inclui a madeira das emendas. O cálculo estrutural usa a seção nominal, sem avaliar a cola de cada emenda.
+- **3D** mostra as duas laterais, travessas, pista e emendas. O desenho idealiza as ligações nas pontas. A área de colagem precisa ser avaliada na montagem física.
+- Projetos livres v2 com nós a 114 mm são convertidos para o novo espaçamento ao abrir.
 - **Cálculo estrutural** (método da rigidez, treliça ideal): esforço em cada barra, verificação de tração, esmagamento e flambagem (Euler), carga de ruptura estimada, flecha e eficiência (carga ÷ peso).
 - **Lista de materiais**: palitos por tipo de barra, total e peso estimado (com cola).
 - Salva automaticamente no navegador, abre/salva arquivo `.ponte.json` e imprime relatório.
+
+## Ligações no desenho automático
+O app centraliza um palito inteiro quando a sobra por ponta está entre o mínimo escolhido (1 mm por padrão) e uma largura de palito. Para distâncias menores usa corte e para distâncias maiores usa emenda. A sobra por ponta é diferente do comprimento de contato na emenda entre dois palitos. O amarelo indica sobra menor que metade da largura. É um alerta geométrico e não mede a área real de cola ou a resistência.
+
+## Ensaio de flexão
+Na seção 5, informe o vão entre apoios, o acréscimo de massa e a variação de flecha no meio do vão, no trecho elástico. Meça a largura e a espessura do palito deitado. O E aparente pode ser aplicado ao projeto. A resistência à flexão, calculada apenas com dados de ruptura, não substitui as resistências à tração e à compressão. [Método de carga central do Canadian Wood Council](https://cwc.ca/wp-content/uploads/2025/08/Lab-1-Flexural-Timber_FINAL.pdf#page=10).
+
+## Molde e guia de cortes
+Use **Imprimir molde** após inserir a primeira barra. Selecione eixos, projeção tracejada dos palitos por camada ou lista de cortes. O molde lateral é dividido em folhas A4 na horizontal com 10 mm comuns. Imprima a 100%, meça a régua de 50 mm e alinhe as cruzes de folhas vizinhas. Use o mesmo molde para as duas laterais.
+
+O guia considera a ponte completa. As linhas verticais marcam cortes a 90°. Para preservar uma ponta arredondada, meça a partir da extremidade original. Para duas pontas retas, faça o primeiro corte e meça o comprimento final a partir da face cortada. O guia sinaliza quando o desenho da peça está reduzido.
 
 ## Como rodar
 ```bash
@@ -21,7 +33,7 @@ npm run build:single # um único index.html (pasta dist-single/), abre direto no
 ```
 
 ## Testes
-`npm test` verifica 96 configurações, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais.
+`npm test` verifica 128 configurações livres e 20 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais.
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).

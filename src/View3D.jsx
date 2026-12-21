@@ -2,18 +2,18 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
 import * as THREE from 'three';
-import { apoios, espacamento, comprimento } from './model.js';
+import { apoios, espacamento, comprimento, alertasNos } from './model.js';
 import { montarPalitos, contornoPalito } from './palitos3d.js';
 
 const S = 0.01; // 1 unidade 3D = 100 mm
 
 const geoCache = new Map();
 function geometriaPalito(len, b, t, rA, rE) {
-  const chave = `${len.toFixed(1)}|${b}|${t}|${rA ? 1 : 0}${rE ? 1 : 0}`;
+  const chave = `${len.toFixed(8)}|${b}|${t}|${rA ? 1 : 0}${rE ? 1 : 0}`;
   if (!geoCache.has(chave)) {
     const pts = contornoPalito(len, b, rA, rE, 10);
     const forma = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * S, y * S)));
-    const prof = t * 0.98 * S;
+    const prof = t * S;
     const g = new THREE.ExtrudeGeometry(forma, { depth: prof, bevelEnabled: false, curveSegments: 10 });
     g.translate(0, 0, -prof / 2);
     g.computeVertexNormals();
@@ -56,11 +56,36 @@ function Palitos({ pecas, palito }) {
   return grupos.map(([geo, lista], i) => <GrupoPalitos key={geo.uuid + lista.length} geo={geo} lista={lista} />);
 }
 
+// Delimita a face de contato sem encurtar ou deslocar nenhuma das peças.
+function Emendas({ pecas, palito }) {
+  const vertices = useMemo(() => {
+    const pontos = [];
+    const b = palito.largura/2 + 0.015, t = palito.espessura/2;
+    for (const pc of pecas) {
+      if (!pc.transpasse) continue;
+      // Marcar as duas bordas da sobreposição, cada qual na peça que termina ali.
+      for (const x of [!pc.rA && -pc.len/2, !pc.rE && pc.len/2]) {
+        if (x === false) continue;
+        const cantos = [[-b,-t],[b,-t],[b,t],[-b,t]].map(([y,z]) =>
+          new THREE.Vector3(x,y,z).applyQuaternion(pc.quat).add(pc.pos).multiplyScalar(S));
+        cantos.forEach((v,i) => pontos.push(...v.toArray(),...cantos[(i+1)%4].toArray()));
+      }
+    }
+    return new Float32Array(pontos);
+  }, [pecas,palito]);
+  if (!vertices.length) return null;
+  return <lineSegments frustumCulled={false}>
+    <bufferGeometry><bufferAttribute attach="attributes-position" args={[vertices,3]} /></bufferGeometry>
+    <lineBasicMaterial color="#51341d" />
+  </lineSegments>;
+}
+
 function Cena({ projeto, analise, modoCor }) {
   const { pecas, xc, yBase, zExt } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
   const ap = apoios(projeto.nos);
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
-  const { W } = espacamento(projeto);
+  const { W, alertaTransversal } = espacamento(projeto);
+  const avisos = alertasNos(projeto);
   const piso = Math.min(...projeto.nos.map(n => n.y)) - 310;
   const mesas = ap
     ? [porId[ap.fixo].x - xc, porId[ap.movel].x - xc].map((x, i) => ({ x: x + (i === 0 ? -60 : 60), i }))
@@ -73,6 +98,14 @@ function Cena({ projeto, analise, modoCor }) {
       <directionalLight position={[4, 8, 5]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} />
       <hemisphereLight args={['#dbeafe', '#a16207', 0.35]} />
       <Palitos pecas={pecas} palito={projeto.palito} />
+      <Emendas pecas={pecas} palito={projeto.palito} />
+      {projeto.nos.filter(n=>avisos.has(n.id) || (alertaTransversal && (n.base || projeto.opcoes.travamentoSuperior))).flatMap(n =>
+        [-1,1].map(lado =>
+          <mesh key={n.id+':'+lado} position={[(n.x-xc)*S,n.y*S,lado*(zExt+0.5)*S]}>
+            <ringGeometry args={[projeto.palito.largura*S*0.4,projeto.palito.largura*S*0.74,32]} />
+            <meshBasicMaterial color="#ffda24" side={THREE.DoubleSide} toneMapped={false} />
+          </mesh>
+        ))}
       {/* mesas de apoio */}
       {mesas.map((m) => (
         <mesh key={m.i} position={[m.x * S, (yBase - 10 - 150) * S, 0]} castShadow receiveShadow>

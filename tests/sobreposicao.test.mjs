@@ -1,5 +1,5 @@
 // Verifica que nenhum palito do modelo 3D invade outro.  Rode: npm test
-import { projetoInicial, encaixes, pontaLivre, redimensionar, montarProjeto, grupoAutomatico, comprimento, analisar, importar, listaMateriais, referencia, TIPOS, passoNos, espacamento } from '../src/model.js';
+import { automatico, planoBarra, ensaioFlexao, alertasNos, planoDeCorte, projetoInicial, encaixes, pontaLivre, redimensionar, montarProjeto, grupoAutomatico, comprimento, analisar, importar, listaMateriais, referencia, TIPOS, passoNos, espacamento } from '../src/model.js';
 import * as THREE from 'three';
 import { montarPalitos, encontrarSobreposicoes, contornoPalito } from '../src/palitos3d.js';
 
@@ -48,9 +48,117 @@ function malha(n,L) {
     pontos.push({id:`n${i}_${j}`,x:i*L/2,y:j*L*Math.sqrt(3)/2});
   return pontos;
 }
+assert.equal(vazio.palito.comprimento,100);
+assert.equal(L,90);
+assert.equal(vazio.geometria.vao,360);
+const padraoAuto = automatico(vazio);
+assert.equal(padraoAuto.geometria.vao,540);
+assert.equal(padraoAuto.nos[1].x-padraoAuto.nos[0].x,90);
+const personalizado = redimensionar(vazio,4,110,8);
+assert.equal(passoNos(importar(personalizado).palito),102);
+const legado = redimensionar(vazio,4,114);
+legado.nos.forEach(o => o.x *= 114/104);
+assert.equal(importar(legado).geometria.vao,416);
+const perto = (x,y) => assert.ok(Math.abs(x-y)<1e-6,`${x} ≠ ${y}`);
+for (const total of [45,95,96,100,101,109,110,114,117,180,218,224,350,620]) {
+  for (const camadas of [1,2,3,6,12]) for (const sobreposicao of [undefined,5,16]) {
+    const palito = {...vazio.palito,sobreposicao};
+    const plano = planoDeCorte(total,palito,camadas);
+    const todas = plano.fileiras.flat();
+    perto(plano.madeira,todas.reduce((s,p)=>s+p.len,0));
+    assert.equal(todas.length,plano.quantidade);
+    for (const partes of plano.fileiras) {
+      assert.equal(partes[0].inicio,0);
+      assert.equal(partes.at(-1).fim,total);
+      partes.forEach((pc,i)=>{
+        assert.ok(pc.len>0 && pc.len<=vazio.palito.comprimento+1e-6);
+        assert.equal(pc.rA && pc.rE,total===vazio.palito.comprimento);
+        if (i) {
+          const anterior=partes[i-1];
+          assert.ok(!pc.rA && !anterior.rE);
+          assert.equal(Math.abs(pc.plano-anterior.plano),1);
+          assert.ok(pc.transpasse>0);
+          perto(anterior.fim-pc.inicio,pc.transpasse);
+        }
+      });
+    }
+    todas.forEach((p,i) => {
+      for (const q of todas.slice(i+1)) if (p.plano===q.plano)
+        assert.ok(Math.min(p.fim,q.fim)-Math.max(p.inicio,q.inicio)<1e-6);
+    });
+  }
+}
+// Vão de 500 mm, oito painéis e altura de 75 mm.
+const diagonal = Math.hypot(500/8,75);
+const curta = planoBarra(diagonal,vazio.palito,1);
+assert.ok(curta.inteiro && curta.alerta);
+perto(curta.ponta,1.18593952558);
+assert.equal(curta.quantidade,1);
+assert.equal(curta.total,100);
+assert.equal(planoBarra(98,vazio.palito,1).quantidade,1);
+assert.equal(planoBarra(98.01,vazio.palito,1).quantidade,2);
+assert.equal(planoBarra(90,vazio.palito,1).alerta,false);
+assert.equal(planoBarra(75,vazio.palito,1).fileiras[0][0].len,85);
+assert.equal(planoBarra(diagonal,{...vazio.palito,minimoNo:1.2},1).quantidade,2);
+assert.equal(planoBarra(diagonal,legado.palito,1).quantidade,1);
+const pratt = automatico(vazio,{vao:500,altura:75,paineis:8});
+assert.ok(alertasNos(pratt).size>0);
+const pecasPratt = montarPalitos(pratt,null,'madeira').pecas;
+const diag = pratt.barras.find(b=>b.grupo==='diagonal');
+const palitosDiag = pecasPratt.filter(p=>p.tag==='barra:'+diag.id);
+assert.equal(palitosDiag.length,2*diag.camadas);
+assert.ok(palitosDiag.every(pc=>pc.len===100 && pc.rA && pc.rE));
+assert.deepEqual(encontrarSobreposicoes(pecasPratt),[]);
+pratt.palito.minimoNo=2;
+assert.equal(alertasNos(importar(pratt)).size,0);
+const ensaio = ensaioFlexao(vazio.palito,80,200,0.4,1500);
+perto(ensaio.E,7845.32);
+perto(ensaio.mor,44.129925);
+assert.equal(ensaioFlexao(vazio.palito,100,200,0.4,0).E,null);
+assert.equal(ensaioFlexao(vazio.palito,80,200,0,0).E,null);
+const exemplo = planoDeCorte(170,vazio.palito,1);
+perto(exemplo.transpasse,10);
+perto(exemplo.madeira,180);
+perto(planoDeCorte(170,{...vazio.palito,sobreposicao:15},1).madeira,185);
+
+for (const tipo of Object.keys(TIPOS)) {
+  for (const [vao,altura,largura,paineis] of [[540,120,80,6],[624,120,80,6],[600,80,90,6],[850,234,170,7]]) {
+    const p = automatico(vazio,{tipo,vao,altura,largura,paineis});
+    p.barras[0].camadas=2;
+    assert.deepEqual(importar(JSON.parse(JSON.stringify(p))),p);
+    assert.ok(analisar(p).ok);
+    const {pecas}=montarPalitos(p,null,'madeira');
+    const materiais=listaMateriais(p);
+    assert.equal(pecas.length,materiais.total);
+    assert.equal(materiais.cortes.reduce((s,item)=>s+item.qtd,0),pecas.length);
+    for (const item of materiais.cortes) {
+      const usadas = pecas.filter(pc=>Number(!pc.rA)+Number(!pc.rE)===item.retas &&
+        pc.len.toFixed(4)===item.len.toFixed(4));
+      assert.equal(usadas.length,item.qtd);
+    }
+    assert.ok(pecas.some(pc=>pc.emenda));
+    assert.ok(pecas.every(pc=>poseConfere(pc,p.palito.largura)));
+    const mm=pecas.reduce((s,pc)=>s+pc.len,0);
+    assert.ok(Math.abs(mm-materiais.linhas.reduce((s,l)=>s+l.comp,0))<1e-6);
+    // Em ambas as orientações, mede o contato nas coordenadas finais do 3D.
+    pecas.forEach((a,i) => {
+      if (!a.emenda) return;
+      const b = pecas[i+1];
+      assert.equal(a.tag,b.tag);
+      assert.equal(a.camada,b.camada);
+      const d = b.pos.clone().sub(a.pos).applyQuaternion(a.quat.clone().invert());
+      perto((a.len+b.len)/2-d.x,a.transpasse);
+      perto(d.y,0);
+      perto(Math.abs(d.z),p.palito.espessura);
+      perto(Math.max(a.faixa[0],b.faixa[0]),Math.min(a.faixa[1],b.faixa[1]));
+    });
+    assert.deepEqual(encontrarSobreposicoes(pecas,1e-6),[],tipo);
+  }
+}
+console.log('20 treliças automáticas com contato lateral sem interpenetração, cortes e migração verificados');
 const casos = [];
 for (const paineis of [2,4,6,7])
-  for (const comprimento of [90,114,150])
+  for (const comprimento of [90,100,114,150])
     for (const niveis of [1,2])
       for (const [ci,cs,d] of [[3,3,2],[1,1,1],[4,2,3],[2,5,4]])
         casos.push({paineis, comprimento, niveis, ci,cs,d});

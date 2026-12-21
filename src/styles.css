@@ -136,3 +136,38 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
 .angulo, .angulo form { display:flex; align-items:center; gap:6px; font-size:12px; }
 .angulo input[type=number] { width:62px; padding:4px; border:1px solid var(--borda); border-radius:5px; }
 .editor2d svg.modo-barra { cursor:crosshair; }
+
+.cortes { background:#fffbeb; border:1px solid #fde6ab; padding:10px; border-radius:8px; font-size:13px; margin:10px 0; }
+.cortes small { display:block; margin:7px 0 3px; }
+.fileira { position:relative; margin:10px 0 5px; }
+.fileira span { position:absolute; height:13px; box-shadow:inset 0 0 0 1px #865328; }
+.fileira i { position:absolute; height:4px; background:#047857; pointer-events:none; }
+.cortes small.contato { color:#046644; font-weight:600; }
+
+.molde { width:min(670px,94vw); padding:20px; border:1px solid var(--borda); border-radius:12px; color:var(--texto); font-size:14px; }
+.molde::backdrop { background:#17120e88; }
+.molde-titulo,.molde-opcoes,.cabecalho-molde { display:flex; align-items:center; justify-content:space-between; }
+.molde h2 { font-size:18px; margin:0; }
+.molde-opcoes { flex-wrap:wrap; gap:8px; margin:16px 0; }
+.molde p { line-height:1.45; }
+.molde .ativo { width:100%; padding:10px; }
+.previa-molde { max-height:32vh; width:100%; border:1px solid var(--borda); margin-top:8px; }
+.folhas-molde { display:none; }
+@page gabarito { size: A4 landscape; margin:10mm; }
+@media print {
+  :root, body { background:white; }
+  .molde, .molde::backdrop { display:none !important; }
+  .folhas-molde { display:block; page:gabarito; color:black; }
+  .folha { page:gabarito; width:270mm; height:186mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
+  .folha + .folha { break-before:page; }
+  .folha svg { display:block; overflow:hidden; }
+  .cabecalho-molde { height:12mm; gap:5mm; }
+  .cabecalho-molde b { max-width:165mm; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .folha p { margin:1mm 0 3mm; }
+  .folha table { border-collapse:collapse; width:100%; text-align:left; }
+  .folha td,.folha th { border-bottom:0.2mm solid #aaa; padding:0.5mm; }
+}
+
+.editor2d .no.pouca-cola { fill:#ffda24; stroke:#854d0e; }
+.aviso-cola { padding:8px 10px; margin:8px 0; border-left:4px solid #eab308; color:#714400; background:#fff5bd; font-size:12px; line-height:1.5; }
+.ensaio a { color:#92400e; }

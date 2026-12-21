@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { GRUPOS, apoios, encaixes, pontaLivre, comprimento, grupoAutomatico, N_PARA_KGF, passoNos } from './model.js';
+import { GRUPOS, apoios, planoBarra, alertasNos, encaixes, pontaLivre, comprimento, grupoAutomatico, N_PARA_KGF, passoNos } from './model.js';
 
 const MODOS = [
   { id: 'barra', rotulo: '+ Barra', dica: 'Escolha um nó para começar.' },
@@ -20,11 +20,12 @@ export function corUso(r, alvo) {
 }
 
 export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores }) {
-  const [modo, setModo] = useState('barra');
+  const [modo, setModo] = useState(projeto.automatico ? 'selecionar' : 'barra');
   const [inicioBarra, setInicioBarra] = useState(null);
   const { nos, barras } = projeto;
   const L = passoNos(projeto.palito); // distância entre nós (pontas centradas nos nós)
   const pontos = nos;
+  const avisos = alertasNos(projeto);
   const svg = useRef(null);
   const [previa, setPrevia] = useState(null);
   const [graus, setGraus] = useState('90');
@@ -121,7 +122,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
   return (
     <div className="editor2d">
       <div className="barra-ferramentas">
-        {MODOS.map((m) => (
+        {!projeto.automatico && MODOS.map((m) => (
           <button
             key={m.id}
             className={modo === m.id ? 'ativo' : ''}
@@ -134,7 +135,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             {m.rotulo}
           </button>
         ))}
-        {origem ? <button onClick={soltar}>Soltar (Esc)</button> :
+        {projeto.automatico ? <span className="dica">Clique em uma barra para ver os cortes. Faixas verdes indicam a sobreposição na primeira camada.</span> : origem ? <button onClick={soltar}>Soltar (Esc)</button> :
           <span className="dica">{MODOS.find(m => m.id===modo).dica}</span>}
       </div>
       {modo === 'barra' && <div className="barra-ferramentas angulo">
@@ -191,10 +192,11 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
           const cor = colorir && res ? corUso(res) : GRUPOS[b.grupo]?.cor;
           const sel = selecao === b.id;
           const critica = analise?.critica === b.id;
+          const plano = projeto.automatico && planoBarra(comprimento(A,B),projeto.palito,b.camadas);
           return (
             <g key={b.id} onClick={(e) => clicarBarra(e, b)} className="barra">
               <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="transparent" strokeWidth={r(14)} />
-              {sel && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#facc15" strokeWidth={r(12)} strokeLinecap="round" />}
+              {sel && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#93c5fd" strokeWidth={r(12)} strokeLinecap="round" />}
               <line
                 x1={A.x}
                 y1={-A.y}
@@ -205,6 +207,11 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
                 strokeLinecap="round"
                 strokeDasharray={critica ? `${r(8)} ${r(4)}` : undefined}
               />
+              {projeto.automatico && <g pointerEvents="none" transform={`translate(${A.x} ${-A.y}) rotate(${Math.atan2(A.y-B.y,B.x-A.x)*180/Math.PI})`}>
+                {plano.fileiras[0].slice(1).map(pc =>
+                  <rect key={pc.inicio} x={pc.inicio-plano.ponta} width={pc.transpasse}
+                    y={-r(4+b.camadas)} height={r(8+2*b.camadas)} fill="#34d399" fillOpacity={0.8} stroke="#065f46" strokeWidth={r(1)} />)}
+              </g>}
               {mostrarValores && res && (
                 <text
                   x={(A.x + B.x) / 2}
@@ -257,12 +264,13 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             cx={n.x}
             cy={-n.y}
             r={r(inicioBarra === n.id ? 11 : 8)}
-            className={`no ${inicioBarra === n.id ? 'inicio' : vizinho(n) ? 'vizinho' : ''}`}
+            className={`no ${avisos.has(n.id) ? 'pouca-cola' : ''} ${inicioBarra === n.id ? 'inicio' : vizinho(n) ? 'vizinho' : ''}`}
             onClick={(e) => clicarNo(e, n)}
             strokeWidth={r(1.5)}
-          />
+          >{avisos.has(n.id) && <title>Pouca sobra para colagem · {avisos.get(n.id).toFixed(2)} mm</title>}</circle>
         ))}
       </svg>
+      {avisos.size>0 && <div className="legenda"><span><i style={{background:'#ffda24'}} /> Amarelo · confira a colagem nas pontas</span></div>}
       <Legenda colorir={colorir} />
     </div>
   );

@@ -20,12 +20,12 @@ export const PADRAO = {
   geometria: { tipo: 'warren', paineis: 4 },
   camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
   opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
-  palito: { comprimento: 114, largura: 10, espessura: 2, densidade: 0.6 },
+  palito: { comprimento: 100, largura: 10, espessura: 2, densidade: 0.6 },
   material: { E: 8000, ft: 10, fc: 8 },
   carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
 };
 
-const arred = (v) => Math.round(v * 10) / 10;
+
 
 export function grupoAutomatico(a, b, yBase = 0) {
   const dx = Math.abs(a.x - b.x);
@@ -37,16 +37,14 @@ export function grupoAutomatico(a, b, yBase = 0) {
 }
 
 /** Gera nós e barras de UMA treliça lateral a partir dos parâmetros. */
-export function referencia(tipo) {
-  const geo = { tipo, vao: 600, altura: 120, paineis: 6 };
-  const camadas = PADRAO.camadas;
+export function referencia(tipo, geo = { vao:600, altura:120, paineis:6 }, camadas = PADRAO.camadas) {
   const { vao: L, altura: H } = geo;
-  let n = Math.max(2, Math.round(geo.paineis));
+  const n = Math.max(2, Math.round(geo.paineis));
   const nos = [];
   const barras = [];
   let idNo = 0;
   const addNo = (x, y) => {
-    const no = { id: `n${idNo++}`, x: arred(x), y: arred(y) };
+    const no = { id: `n${idNo++}`, x, y, base: y === 0 };
     nos.push(no);
     return no;
   };
@@ -81,7 +79,6 @@ export function referencia(tipo) {
       for (let i = 0; i < todos.length - 1; i++) addBarra(todos[i], todos[i + 1], 'banzo_inf');
     }
   } else {
-    if (n % 2 === 1) n += 0; // painéis ímpares funcionam; o painel central fica com X simples
     const alturaEm = (x) => (tipo === 'arco' ? Math.max(H * 0.35, (4 * H * x * (L - x)) / (L * L)) : H);
     const sup = [null];
     for (let i = 1; i < n; i++) sup.push(addNo(i * p, alturaEm(i * p)));
@@ -102,6 +99,100 @@ export function referencia(tipo) {
   }
   barras.forEach((b, i) => (b.id = `b${i}`));
   return { nos, barras };
+}
+
+export function automatico(p, campos = {}) {
+  const g = { tipo:'pratt', vao:Math.min(2000,6*passoNos(p.palito)), altura:120, largura:80, paineis:6,
+    ...(p.automatico ? p.geometria : {}), ...campos };
+  const {vao,altura,largura,paineis,tipo} = g;
+  if (!Object.hasOwn(TIPOS,tipo) || !Number.isInteger(paineis) || paineis<2 || paineis>20 ||
+      ![vao,altura,largura].every(Number.isFinite) || vao<100 || vao>2000 ||
+      altura<20 || altura>600 || largura<30 || largura>400)
+    throw Error('Dimensões da treliça inválidas.');
+  const desenho = referencia(tipo,g,p.camadas);
+  if (p.automatico && tipo === p.geometria.tipo && paineis === p.geometria.paineis) {
+    desenho.barras.forEach((b,i) => {
+      const n = p.barras[i]?.camadas;
+      if (Number.isInteger(n) && n>=1 && n<=12) b.camadas=n;
+    });
+  }
+  return {...p, automatico:true, geometria:g, ...desenho};
+}
+
+// Cada trecho muda de plano na emenda. A mudança começa numa face do
+// conjunto e avança até a outra, liberando uma posição antes de reutilizá-la.
+export function dividir(total, palito, camada = 0, camadas = 1) {
+  const {comprimento:L, largura:b} = palito;
+  const unico = (len,rA,rE) => [{inicio:0,fim:len,len,rA,rE,plano:camada,transpasse:0}];
+  if (Math.abs(total-L)<1e-6) return unico(L,true,true);
+  if (total<=L-b/2) return unico(total,camada%2===0,camada%2!==0);
+
+  // Para cortar as duas pontas retas sobra L-b. Uma emenda ocupa
+  // 'camadas' faixas consecutivas de contato ao longo da barra.
+  const util = L-b;
+  const alvo = Math.min(palito.sobreposicao ?? b, util/(3*camadas));
+  const vao = total-b;
+  const n = vao <= 2*util-camadas*alvo+1e-8 ? 2 :
+    Math.ceil(vao/(util-camadas*alvo)-1e-10);
+  const passo = vao/n;
+  const transpasse = Math.min(alvo, passo/camadas);
+  const inicioJunta = i => {
+    const ordem = i%2 ? camadas-1-camada : camada;
+    return b/2 + i*passo + (ordem-camadas/2)*transpasse;
+  };
+  return Array.from({length:n},(_,i) => {
+    const inicio = i===0 ? 0 : inicioJunta(i);
+    const fim = i===n-1 ? total : inicioJunta(i+1)+transpasse;
+    return {inicio,fim,len:fim-inicio,rA:i===0,rE:i===n-1,plano:camada+i%2,transpasse};
+  });
+}
+
+// A reserva de espessura e a contagem usam o mesmo corte que o modelo 3D.
+export function planoDeCorte(total,palito,camadas) {
+  const fileiras = Array.from({length:camadas},(_,j)=>dividir(total,palito,j,camadas));
+  const trechos = fileiras[0].length;
+  const transpasse = fileiras[0][0].transpasse;
+  return {fileiras,transpasse,planos:camadas+(trechos>1 ? 1 : 0),
+    quantidade:camadas*trechos,madeira:camadas*(total+(trechos-1)*transpasse)};
+}
+
+// A folga no nó é medida do eixo até a extremidade da peça.
+// Limitar o excesso a uma largura por ponta evita sobras longas em barras curtas.
+export const minimoNo = p => Math.min(p.minimoNo ?? 1, p.largura/2);
+
+export function ajusteBarra(entreNos,palito) {
+  const raio = palito.largura/2;
+  const sobra = (palito.comprimento-entreNos)/2;
+  const inteiro = sobra >= minimoNo(palito)-1e-7 && sobra <= palito.largura+1e-7;
+  const ponta = inteiro ? sobra : raio;
+  const total = inteiro ? palito.comprimento : entreNos+2*ponta;
+  return {total,ponta,inteiro,alerta:ponta < raio-1e-7};
+}
+
+export function planoBarra(entreNos,palito,camadas) {
+  const ajuste = ajusteBarra(entreNos,palito);
+  return {...ajuste,...planoDeCorte(ajuste.total,palito,camadas)};
+}
+
+export function alertasNos(projeto) {
+  const pontos = new Map(projeto.nos.map(n=>[n.id,n]));
+  const avisos = new Map();
+  for (const b of projeto.barras) {
+    const d = comprimento(pontos.get(b.a),pontos.get(b.b));
+    const {ponta,alerta} = ajusteBarra(d,projeto.palito);
+    if (alerta) for (const id of [b.a,b.b])
+      avisos.set(id,Math.min(avisos.get(id) ?? Infinity,ponta));
+  }
+  return avisos;
+}
+
+// Flexão em três pontos. Massas em g, comprimentos em mm, resultados em MPa.
+export function ensaioFlexao({largura:b,espessura:h,comprimento},L,massa,flecha,ruptura) {
+  const N = 9.80665/1000;
+  const valido = L>0 && L<comprimento && b>0 && h>0;
+  const E = valido && massa>0 && flecha>0 ? N*massa*L**3/(4*b*h**3*flecha) : null;
+  const mor = valido && ruptura>0 ? 3*N*ruptura*L/(2*b*h**2) : null;
+  return {E,mor};
 }
 
 export function comprimento(a, b) {
@@ -302,11 +393,11 @@ export function pontaLivre(origem, angulo, L) {
   return { x:origem.x + L*Math.cos(rad), y:origem.y + L*Math.sin(rad) };
 }
 
-export function redimensionar(p, n, L) {
-  const escala = (L - p.palito.largura) / passoNos(p.palito);
+export function redimensionar(p, n, L, largura = p.palito.largura) {
+  const escala = (L - largura) / passoNos(p.palito);
   const nos = p.nos.filter(o => !o.base).map(o => ({...o,x:o.x*escala,y:o.y*escala}));
   return montarProjeto({...p, nos, geometria:{...p.geometria,paineis:n},
-    palito:{...p.palito,comprimento:L}}, n < p.geometria.paineis ? [] : p.barras);
+    palito:{...p.palito,comprimento:L,largura,minimoNo:minimoNo({...p.palito,largura})}}, n < p.geometria.paineis ? [] : p.barras);
 }
 
 export function montarProjeto(p, barras = p.barras) {
@@ -349,24 +440,20 @@ export function importar(p) {
   const positivos = [p.palito.largura, p.palito.espessura, p.palito.densidade,
     p.material.E, p.material.ft, p.material.fc];
   if (positivos.some(v => !Number.isFinite(v) || v <= 0) ||
+      (p.palito.minimoNo != null && (!Number.isFinite(p.palito.minimoNo) || p.palito.minimoNo<0.1 || p.palito.minimoNo>p.palito.largura/2)) ||
+      (p.palito.sobreposicao != null && (!Number.isFinite(p.palito.sobreposicao) || p.palito.sobreposicao<1)) ||
       p.palito.largura < 1 || p.palito.largura > p.palito.comprimento/2 ||
-      p.palito.comprimento > 1000 || !Number.isFinite(p.carga.total) ||
+      !Number.isFinite(p.palito.comprimento) || passoNos(p.palito)<20 || p.palito.comprimento > 1000 || !Number.isFinite(p.carga.total) ||
       !Number.isFinite(p.opcoes.folgaTabuleiro) || p.opcoes.folgaTabuleiro < 0 ||
       Object.keys(PADRAO.camadas).some(k => !Number.isInteger(p.camadas[k]) || p.camadas[k] < 1 || p.camadas[k] > 12))
     throw Error('Parâmetros do projeto inválidos.');
-  let novo;
-  try {
-    novo = montarProjeto(p);
-  } catch (erro) {
-    // projetos salvos quando a distância entre nós era o comprimento do palito
-    const esc = passoNos(p.palito) / p.palito.comprimento;
-    p = { ...p, nos: p.nos.map((n) => ({ ...n, x: n.x * esc, y: n.y * esc })) };
-    try {
-      novo = montarProjeto(p);
-    } catch {
-      throw erro;
-    }
+  if (p.automatico) return automatico(p);
+  // Também converte projetos antigos que só têm os pontos da base.
+  if (p.nos.some(o => o.id === "n2_0" && Math.abs(o.x-p.palito.comprimento)<1e-6)) {
+    const esc = passoNos(p.palito)/p.palito.comprimento;
+    p = {...p,nos:p.nos.map(o=>({...o,x:o.x*esc,y:o.y*esc}))};
   }
+  const novo = montarProjeto(p);
   if (p.nos.length !== novo.nos.length || novo.nos.some(n => {
     const original = p.nos.find(o => o.id === n.id);
     return !original || !(comprimento(n, original) < 1e-6);
@@ -375,8 +462,15 @@ export function importar(p) {
 }
 
 // Palitos transversais entre as travessas da base.
-export function pistaPorPainel(p) {
-  return Math.max(0, Math.floor(passoNos(p.palito) / (p.palito.largura + p.opcoes.folgaTabuleiro)) - 1);
+export function posicoesPista(p) {
+  const base = nosDaBase(p.nos);
+  const xs = [];
+  for (let i=1;i<base.length;i++) {
+    const a = base[i-1].x, d = base[i].x-a;
+    const qtd = Math.floor(d/(p.palito.largura+p.opcoes.folgaTabuleiro));
+    for (let j=1;j<qtd;j++) xs.push(a+j*d/qtd);
+  }
+  return xs;
 }
 
 const CORDAS = new Set(['banzo_inf', 'banzo_sup']);
@@ -386,7 +480,7 @@ const CORDAS = new Set(['banzo_inf', 'banzo_sup']);
  * barra para que as barras que chegam no mesmo nó fiquem lado a lado, sem se
  * atravessarem, e o mais perto possível do plano central da treliça.
  */
-export function atribuirCamadas(nos, barras) {
+export function atribuirCamadas(nos, barras, palito) {
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const validas = barras.filter((b) => porId[b.a] && porId[b.b] && b.a !== b.b);
   const xm = (b) => Math.min(porId[b.a].x, porId[b.b].x);
@@ -395,11 +489,13 @@ export function atribuirCamadas(nos, barras) {
     ...validas.filter((b) => !CORDAS.has(b.grupo)).sort((p, q) => xm(p) - xm(q)),
   ];
   const k = {};
+  const ocupacao = {};
   const colocadas = [];
   const lado = (a,b,c) => (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
   for (const b of ordem) {
-    const n = b.camadas;
     const a = porId[b.a], fim = porId[b.b];
+    const n = planoBarra(comprimento(a,fim),palito,b.camadas).planos;
+    ocupacao[b.id] = n;
     const vizinhas = colocadas.filter(o => {
       const c = porId[o.a], d = porId[o.b];
       return a===c || a===d || fim===c || fim===d ||
@@ -408,7 +504,7 @@ export function atribuirCamadas(nos, barras) {
     const k0 = -Math.floor(n / 2);
     for (let d = 0; d < 200; d++) {
       const kk = k0 + (d % 2 ? (d + 1) / 2 : -d / 2);
-      const livre = vizinhas.every((o) => kk + n <= k[o.id] || k[o.id] + o.camadas <= kk);
+      const livre = vizinhas.every((o) => kk + n <= k[o.id] || k[o.id] + ocupacao[o.id] <= kk);
       if (livre) {
         k[b.id] = kk;
         break;
@@ -420,52 +516,75 @@ export function atribuirCamadas(nos, barras) {
   let kMax = 0;
   for (const b of validas) {
     kMin = Math.min(kMin, k[b.id]);
-    kMax = Math.max(kMax, k[b.id] + b.camadas);
+    kMax = Math.max(kMax, k[b.id] + ocupacao[b.id]);
   }
   return { k, kMin, kMax };
 }
 
 export function espacamento(p) {
-  const { k, kMin, kMax } = atribuirCamadas(p.nos, p.barras);
+  const { k, kMin, kMax } = atribuirCamadas(p.nos, p.barras, p.palito);
   const { comprimento: L, largura: b, espessura: t } = p.palito;
   const minimo = 2*kMax*t;
   const maximo = L - b + 2*kMin*t; // faces externas dentro da parte reta da travessa
-  return { k, W: Math.max(minimo, Math.min(0.75*L, maximo)), cabe: minimo <= maximo };
+  const W = p.automatico ? p.geometria.largura : Math.max(minimo, Math.min(0.75*L, maximo));
+  const transversal = ajusteBarra(W-2*kMin*t,p.palito);
+  const travessa = p.automatico ? transversal.total : L;
+  return { k,W,travessa,alertaTransversal:p.automatico && transversal.alerta,cabe: W>=minimo && (p.automatico || minimo<=maximo) };
 }
 
 /** Lista de materiais para a ponte completa, contando os palitos do modelo 3D. */
 export function listaMateriais(projeto) {
-  const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
+  const { nos, barras, palito, camadas, opcoes } = projeto;
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const { comprimento: Ls, largura: b, espessura: t } = palito;
   const linhas = [];
+
+  // Peças com um único corte podem ser viradas. Agrupar pelas pontas
+  // preservadas e pela medida final, independentemente da orientação.
+  const cortes = new Map();
+  function contar(plano, repeticoes) {
+    if (!repeticoes) return;
+    for (const fileira of plano.fileiras) for (const pc of fileira) {
+      const retas = Number(!pc.rA)+Number(!pc.rE);
+      const chave = retas+'-'+pc.len.toFixed(4);
+      if (!cortes.has(chave)) cortes.set(chave,{retas,len:pc.len,qtd:0});
+      cortes.get(chave).qtd += repeticoes;
+    }
+  }
   const porGrupo = {};
   for (const br of barras) {
     if (!porId[br.a] || !porId[br.b]) continue;
     const L = comprimento(porId[br.a], porId[br.b]);
     const g = (porGrupo[br.grupo] = porGrupo[br.grupo] || { qtd: 0, palitos: 0, comp: 0 });
     g.qtd += 2;
-    g.palitos += 2 * br.camadas;
-    g.comp += 2 * L;
+    const plano = planoBarra(L,palito,br.camadas);
+    contar(plano,2);
+    g.palitos += 2 * plano.quantidade;
+    g.comp += 2 * plano.madeira;
+
   }
   for (const [g, v] of Object.entries(porGrupo)) linhas.push({ item: GRUPOS[g]?.nome || g, ...v });
   const ap = apoios(nos);
-  const compTrans = Ls;
-  const porTrans = camadas.transversina;
+  const compTrans = espacamento(projeto).travessa;
+  const trans = planoDeCorte(compTrans,palito,camadas.transversina);
   const nInf = nos.filter(n => n.base).length;
-  linhas.push({ item: 'Transversinas inferiores', qtd: nInf, palitos: nInf * porTrans, comp: nInf * compTrans });
+  contar(trans,nInf);
+  linhas.push({ item: 'Transversinas inferiores', qtd: nInf, palitos: nInf * trans.quantidade, comp: nInf * trans.madeira });
   if (opcoes.travamentoSuperior) {
     const nSup = nos.length - nInf;
-    linhas.push({ item: 'Travamento superior', qtd: nSup, palitos: nSup * porTrans, comp: nSup * compTrans });
+    contar(trans,nSup);
+    linhas.push({ item: 'Travamento superior', qtd: nSup, palitos: nSup * trans.quantidade, comp: nSup * trans.madeira });
   }
   if (opcoes.tabuleiro && ap) {
-    const qtd = geometria.paineis * pistaPorPainel(projeto);
-    linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd, comp: qtd * Ls });
+    const qtd = posicoesPista(projeto).length;
+    const pista = planoDeCorte(compTrans,palito,1);
+    contar(pista,qtd);
+    linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd*pista.quantidade, comp: qtd * pista.madeira });
   }
   const total = linhas.reduce((s, l) => s + l.palitos, 0);
   const volPalito = (Ls * b * t) / 1000; // cm³
-  const massa = total * volPalito * palito.densidade * 1.1; // +10% de cola
-  return { linhas, total, massa, volPalito };
+  const massa = linhas.reduce((s,l)=>s+l.comp,0) / Ls * volPalito * palito.densidade * 1.1; // +10% de cola
+  return { linhas, total, massa, volPalito, cortes:[...cortes.values()].sort((a,b)=>b.len-a.len || a.retas-b.retas) };
 }
 
 export function projetoInicial() {
