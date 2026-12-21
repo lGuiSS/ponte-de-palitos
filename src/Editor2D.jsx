@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react';
-import { GRUPOS, apoios, comprimento, grupoAutomatico, N_PARA_KGF, modulo, pontoMalha, alturaTriangulo } from './model.js';
+import { useState, useEffect, useRef } from 'react';
+import { GRUPOS, apoios, encaixes, pontaLivre, comprimento, grupoAutomatico, N_PARA_KGF, passoNos } from './model.js';
 
 const MODOS = [
-  { id: 'mover', rotulo: 'Selecionar / mover', dica: 'Arraste os nós. Clique numa barra para editá-la.' },
-  { id: 'no', rotulo: '+ Nó', dica: 'Clique numa área vazia para criar um nó.' },
-  { id: 'barra', rotulo: '+ Barra', dica: 'Clique em um nó e depois em outro para ligá-los.' },
+  { id: 'barra', rotulo: '+ Barra', dica: 'Escolha um nó para começar.' },
+  { id: 'selecionar', rotulo: 'Selecionar', dica: 'Clique numa barra para editá-la.' },
   { id: 'apagar', rotulo: 'Apagar', dica: 'Clique num nó ou numa barra para apagar.' },
 ];
 
@@ -20,39 +19,37 @@ export function corUso(r, alvo) {
   return `rgb(${c.join(',')})`;
 }
 
-export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores, semCortes, foraDoPalito = [] }) {
-  const svgRef = useRef(null);
-  const [modo, setModo] = useState('mover');
-  const [arrasto, setArrasto] = useState(null);
+export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores }) {
+  const [modo, setModo] = useState('barra');
   const [inicioBarra, setInicioBarra] = useState(null);
-  const [cursor, setCursor] = useState(null);
-  const [aviso, setAviso] = useState('');
-  const a = modulo(projeto.palito);
-  const ruins = new Set(foraDoPalito.map((b) => b.id));
   const { nos, barras } = projeto;
-  const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
-  const grade = 5;
-
+  const L = passoNos(projeto.palito); // distância entre nós (pontas centradas nos nós)
+  const pontos = nos;
+  const svg = useRef(null);
+  const [previa, setPrevia] = useState(null);
+  const [graus, setGraus] = useState('90');
+  const [ajuda, setAjuda] = useState(true);
+  const soltar = () => { setInicioBarra(null); setPrevia(null); };
+  useEffect(() => {
+    const tecla = e => { if (e.key === 'Escape') soltar(); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, []);
+  useEffect(() => setPrevia(null), [L, nos]);
+  const porId = Object.fromEntries(pontos.map(n => [n.id, n]));
+  const origem = porId[inicioBarra];
+  const vizinho = n => origem && Math.abs(comprimento(origem,n)-L) < 1e-6;
+  const sugestoes = origem && ajuda ? encaixes(origem,nos,L) : [];
   const xs = nos.map((n) => n.x);
-  const ys = nos.map((n) => n.y);
+  const ys = pontos.map((n) => n.y);
   const minX = Math.min(0, ...xs);
   const maxX = Math.max(projeto.geometria.vao, ...xs);
   const minY = Math.min(0, ...ys);
-  const maxY = semCortes ? Math.max(...ys, 0) + alturaTriangulo(a) : Math.max(projeto.geometria.altura, ...ys);
+  const maxY = Math.max(L, ...ys);
   const larg = maxX - minX;
-  const marg = Math.max(40, larg * 0.08);
-  const vb = { x: minX - marg, y: -(maxY + marg), w: larg + 2 * marg, h: maxY - minY + 3 * marg };
-  const esc = vb.w / 900; // tamanho de traço proporcional
-
-  const ponto = (ev) => {
-    const svg = svgRef.current;
-    const pt = svg.createSVGPoint();
-    pt.x = ev.clientX;
-    pt.y = ev.clientY;
-    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
-    if (semCortes) return pontoMalha(p.x, -p.y, a);
-    return { x: Math.round(p.x / grade) * grade, y: Math.round(-p.y / grade) * grade };
-  };
+  const marg = Math.max(1.15*L, larg * 0.09);
+  const vb = { x: minX - marg, y: -(maxY + marg), w: larg + 2 * marg, h: maxY - minY + 2 * marg };
+  const esc = Math.min(L/32, vb.w / 750); // tamanho de traço proporcional
 
   const atualizar = (fn) => setProjeto((p) => ({ ...p, ...fn(p) }));
   const novoId = (pref, lista) => {
@@ -61,56 +58,60 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
     return `${pref}${i}`;
   };
 
-  const clicarFundo = (ev) => {
-    if (modo === 'no') {
-      const p = ponto(ev);
-      if (nos.some((n) => n.x === p.x && n.y === p.y)) return;
-      atualizar((pr) => ({ nos: [...pr.nos, { id: novoId('n', pr.nos), ...p }] }));
-    } else {
-      setSelecao(null);
-      setInicioBarra(null);
+  const fixar = ponta => {
+    const atual = nos.find(n => comprimento(n,ponta)<1e-6);
+    const fim = atual || {...ponta, id:novoId('n',nos)};
+    if (!vizinho(fim)) return;
+    const existe = barras.some(b => (b.a===origem.id && b.b===fim.id) || (b.b===origem.id && b.a===fim.id));
+    if (!existe) {
+      const grupo = grupoAutomatico(origem,fim);
+      const barra = {id:novoId('b',barras),a:origem.id,b:fim.id,grupo,camadas:projeto.camadas[grupo]};
+      atualizar(pr => ({nos: atual ? pr.nos : [...pr.nos,fim], barras:[...pr.barras,barra]}));
     }
+    setInicioBarra(fim.id);
+    setPrevia(null);
+    setSelecao(null);
+  };
+
+  const projetar = ev => {
+    const cursor = svg.current.createSVGPoint();
+    cursor.x = ev.clientX;
+    cursor.y = ev.clientY;
+    const p = cursor.matrixTransform(svg.current.getScreenCTM().inverse());
+    const angulo = Math.atan2(-p.y-origem.y,p.x-origem.x)*180/Math.PI;
+    const livre = pontaLivre(origem,angulo,L);
+    const candidatos = [...nos.filter(vizinho), ...sugestoes];
+    if (ajuda) for (const a of [0,90,180,270]) candidatos.push(pontaLivre(origem,a,L));
+    let alvo = livre, menor = ajuda ? L*0.075 : 1e-6;
+    for (const q of candidatos) {
+      const d = comprimento(livre,q);
+      if (d < menor) { menor = d; alvo = q; }
+    }
+    return alvo;
+  };
+
+  const clicarFundo = ev => {
+    if (origem && modo === 'barra') fixar(projetar(ev));
+    else setSelecao(null);
   };
 
   const clicarNo = (ev, no) => {
     ev.stopPropagation();
+    setPrevia(null);
     if (modo === 'apagar') {
-      atualizar((pr) => ({
-        nos: pr.nos.filter((n) => n.id !== no.id),
-        barras: pr.barras.filter((b) => b.a !== no.id && b.b !== no.id),
-      }));
+      atualizar(pr => ({barras:pr.barras.filter(b => b.a !== no.id && b.b !== no.id)}));
+      setSelecao(null);
     } else if (modo === 'barra') {
-      if (!inicioBarra) setInicioBarra(no.id);
-      else if (inicioBarra !== no.id) {
-        const a = inicioBarra;
-        const existe = barras.some((b) => (b.a === a && b.b === no.id) || (b.b === a && b.a === no.id));
-        const L = comprimento(porId[a], no);
-        if (semCortes && Math.abs(L - modulo(projeto.palito)) > 0.5) {
-          setAviso(`Essa barra teria ${L.toFixed(0)} mm. Sem cortes, cada barra liga nós vizinhos da malha (${modulo(projeto.palito).toFixed(0)} mm).`);
-          return;
-        }
-        setAviso('');
-        if (!existe)
-          atualizar((pr) => {
-            const ap = apoios(pr.nos);
-            const grupo = grupoAutomatico(porId[a], no, ap ? ap.yBase : 0);
-            return { barras: [...pr.barras, { id: novoId('b', pr.barras), a, b: no.id, grupo, camadas: pr.camadas[grupo] }] };
-          });
-        setInicioBarra(no.id); // continua a partir do último nó
-      }
+      if (vizinho(no)) fixar(no);
+      else setInicioBarra(no.id === inicioBarra ? null : no.id);
     }
   };
 
   const clicarBarra = (ev, barra) => {
     ev.stopPropagation();
-    if (modo === 'apagar') atualizar((pr) => ({ barras: pr.barras.filter((b) => b.id !== barra.id) }));
-    else if (modo === 'mover') setSelecao(barra.id);
-  };
-
-  const mover = (ev) => {
-    const p = ponto(ev);
-    setCursor(p);
-    if (arrasto) atualizar((pr) => ({ nos: pr.nos.map((n) => (n.id === arrasto ? { ...n, ...p } : n)) }));
+    if (modo === 'barra') clicarFundo(ev);
+    else if (modo === 'apagar') atualizar((pr) => ({ barras: pr.barras.filter((b) => b.id !== barra.id) }));
+    else if (modo === 'selecionar') setSelecao(barra.id);
   };
 
   const ap = analise?.apoios || apoios(nos);
@@ -126,30 +127,30 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             className={modo === m.id ? 'ativo' : ''}
             onClick={() => {
               setModo(m.id);
-              setInicioBarra(null);
+              soltar();
             }}
             title={m.dica}
           >
             {m.rotulo}
           </button>
         ))}
-        <span className="dica">{MODOS.find((m) => m.id === modo).dica}</span>
-        {aviso && <span className="aviso-editor">{aviso}</span>}
-        {cursor && (
-          <span className="coord">
-            x {cursor.x.toFixed(0)} · y {cursor.y.toFixed(0)} mm
-          </span>
-        )}
+        {origem ? <button onClick={soltar}>Soltar (Esc)</button> :
+          <span className="dica">{MODOS.find(m => m.id===modo).dica}</span>}
       </div>
+      {modo === 'barra' && <div className="barra-ferramentas angulo">
+        <label><input type="checkbox" checked={ajuda} onChange={e=>setAjuda(e.target.checked)} /> Encaixes</label>
+        <form onSubmit={e => {e.preventDefault(); if (origem && graus !== '') fixar(pontaLivre(origem,Number(graus),L));}}>
+          <input aria-label="Ângulo em graus" type="number" step="any" min="-360" max="360" required value={graus} onChange={e=>setGraus(e.target.value)} /> °
+          <button disabled={!origem}>Adicionar</button>
+        </form>
+        <span className="dica">{L} mm entre nós · {previa && origem ? (Math.atan2(previa.y-origem.y,previa.x-origem.x)*180/Math.PI).toFixed(1)+'°' : '0° → · 90° ↑'}</span>
+      </div>}
       <svg
-        ref={svgRef}
+        ref={svg}
+        onPointerMove={e => { if (origem) setPrevia(projetar(e)); }}
+        onPointerLeave={() => setPrevia(null)}
+        onContextMenu={e => {e.preventDefault(); soltar();}}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
-        onMouseMove={mover}
-        onMouseUp={() => setArrasto(null)}
-        onMouseLeave={() => {
-          setArrasto(null);
-          setCursor(null);
-        }}
         onClick={clicarFundo}
         className={`modo-${modo}`}
       >
@@ -161,8 +162,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             <path d="M0,0 L10,5 L0,10 z" fill="#ea580c" />
           </marker>
         </defs>
-        <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill={semCortes ? '#fff' : 'url(#grade)'} />
-        {semCortes && pontosMalha(vb, a).map((p, i) => <circle key={i} cx={p.x} cy={-p.y} r={r(2.2)} className="malha" />)}
+        <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grade)" />
         {/* cota do vão */}
         {ap && (
           <g className="cota">
@@ -195,7 +195,6 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             <g key={b.id} onClick={(e) => clicarBarra(e, b)} className="barra">
               <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="transparent" strokeWidth={r(14)} />
               {sel && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#facc15" strokeWidth={r(12)} strokeLinecap="round" />}
-              {ruins.has(b.id) && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#ef4444" strokeWidth={r(10)} strokeOpacity={0.45} strokeLinecap="round" />}
               <line
                 x1={A.x}
                 y1={-A.y}
@@ -243,42 +242,30 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
               <line key={id} x1={n.x} y1={-n.y + r(8)} x2={n.x} y2={-n.y + r(8) + h} stroke="#ea580c" strokeWidth={r(2)} markerEnd="url(#seta)" pointerEvents="none" />
             );
           })}
-        {nos.map((n) => (
+        {origem && <g>
+          <circle cx={origem.x} cy={-origem.y} r={L} fill="none" stroke="#94a3b8" strokeWidth={r(1)} strokeDasharray={r(5)} pointerEvents="none" />
+          {sugestoes.map((q,i) => <circle key={i} cx={q.x} cy={-q.y} r={r(6)} fill="white" stroke="#0d9488" strokeWidth={r(1.5)} style={{cursor:'pointer'}}
+            onClick={e=>{e.stopPropagation();fixar(q);}} />)}
+          {previa && <g pointerEvents="none">
+            <line x1={origem.x} y1={-origem.y} x2={previa.x} y2={-previa.y} stroke="#b45309" strokeWidth={r(6)} strokeLinecap="round" opacity=".65" />
+            <circle cx={previa.x} cy={-previa.y} r={r(5)} fill="#fbbf24" />
+          </g>}
+        </g>}
+        {pontos.map((n) => (
           <circle
             key={n.id}
             cx={n.x}
             cy={-n.y}
-            r={r(inicioBarra === n.id ? 8 : 5.5)}
-            className={`no ${inicioBarra === n.id ? 'inicio' : ''}`}
-            onMouseDown={(e) => {
-              if (modo === 'mover') {
-                e.stopPropagation();
-                setArrasto(n.id);
-              }
-            }}
+            r={r(inicioBarra === n.id ? 11 : 8)}
+            className={`no ${inicioBarra === n.id ? 'inicio' : vizinho(n) ? 'vizinho' : ''}`}
             onClick={(e) => clicarNo(e, n)}
             strokeWidth={r(1.5)}
           />
         ))}
-        {modo === 'barra' && inicioBarra && cursor && (
-          <line x1={porId[inicioBarra]?.x} y1={-porId[inicioBarra]?.y} x2={cursor.x} y2={-cursor.y} stroke="#9ca3af" strokeDasharray={`${r(5)} ${r(4)}`} strokeWidth={r(1.5)} pointerEvents="none" />
-        )}
       </svg>
       <Legenda colorir={colorir} />
     </div>
   );
-}
-
-function pontosMalha(vb, a) {
-  const h = alturaTriangulo(a);
-  const pts = [];
-  const rMax = Math.floor(-vb.y / h);
-  for (let r = 0; r <= rMax; r++) {
-    const i0 = Math.floor(vb.x / a - r / 2) - 1;
-    const i1 = Math.ceil((vb.x + vb.w) / a - r / 2) + 1;
-    for (let i = i0; i <= i1; i++) pts.push({ x: (i + r / 2) * a, y: r * h });
-  }
-  return pts;
 }
 
 function Legenda({ colorir }) {

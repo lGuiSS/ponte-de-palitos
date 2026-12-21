@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Editor2D from './Editor2D.jsx';
-import { GRUPOS, TIPOS, N_PARA_KGF, analisar, gerarConforme, listaMateriais, projetoInicial, comprimento, modulo, alturaTriangulo, larguraEfetiva, barrasForaDoPalito, secaoTransversal } from './model.js';
+import { GRUPOS, TIPOS, N_PARA_KGF, analisar, referencia, redimensionar, montarProjeto, espacamento, importar, listaMateriais, projetoInicial, comprimento } from './model.js';
 
 const View3D = lazy(() => import('./View3D.jsx'));
-const CHAVE = 'ponte-palitos:v1';
+const CHAVE = 'ponte-palitos:v2';
 
 function carregar() {
   try {
     const s = localStorage.getItem(CHAVE);
-    if (s) return { ...projetoInicial(), ...JSON.parse(s) };
+    if (s) return importar(JSON.parse(s));
   } catch {
     /* ignora */
   }
@@ -20,7 +20,13 @@ function Num({ rotulo, valor, onChange, min, max, passo = 1, unidade }) {
     <label className="campo">
       <span>{rotulo}</span>
       <span className="entrada">
-        <input type="number" value={valor} min={min} max={max} step={passo} onChange={(e) => e.target.value !== '' && onChange(Number(e.target.value))} />
+        <input type="number" key={valor} defaultValue={valor} min={min} max={max} step={passo}
+          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          onBlur={e => {
+            const v = e.target.valueAsNumber;
+            if (!Number.isFinite(v) || v < min || v > max) e.target.value = valor;
+            else if (v !== valor) onChange(v);
+          }} />
         {unidade && <em>{unidade}</em>}
       </span>
     </label>
@@ -42,7 +48,8 @@ export default function App() {
   const [selecao, setSelecao] = useState(null);
   const [colorir, setColorir] = useState(true);
   const [mostrarValores, setMostrarValores] = useState(false);
-  const [layout, setLayout] = useState('ambos');
+  const [documento, setDocumento] = useState(0);
+  const [layout, setLayout] = useState('2d');
   const [aba, setAba] = useState('resultados');
   const canvasRef = useRef(null);
   const arquivoRef = useRef(null);
@@ -51,33 +58,22 @@ export default function App() {
     localStorage.setItem(CHAVE, JSON.stringify(projeto));
   }, [projeto]);
 
-  const analise = useMemo(() => analisar(projeto), [projeto]);
+  const [livre, setLivre] = useState(false);
+  const [testado, setTestado] = useState(null);
+  const [tipo, setTipo] = useState('warren');
+  const revelar = livre || testado === projeto;
+  const analise = useMemo(() => revelar ? analisar(projeto) : { ok: false }, [projeto, revelar]);
   const materiais = useMemo(() => listaMateriais(projeto), [projeto]);
 
-  const set = (secao, campo, valor) =>
-    setProjeto((p) => {
-      const np = { ...p, [secao]: { ...p[secao], [campo]: valor } };
-      // sem cortes: mudar o palito muda o tamanho das barras, então redesenha a treliça
-      if (secao === 'palito' && np.opcoes.semCortes && !np.editado && (campo === 'comprimento' || campo === 'largura'))
-        return { ...np, ...gerarConforme(np) };
-      return np;
-    });
+  const set = (secao, campo, valor) => setProjeto((p) => ({ ...p, [secao]: { ...p[secao], [campo]: valor } }));
 
-  const setSemCortes = (v) =>
-    setProjeto((p) => {
-      const np = { ...p, opcoes: { ...p.opcoes, semCortes: v }, editado: false };
-      return { ...np, ...gerarConforme(np) };
-    });
-
-  const setGeo = (campo, valor) =>
-    setProjeto((p) => {
-      const geometria = { ...p.geometria, [campo]: valor };
-      if (campo === 'largura' || p.editado) return { ...p, geometria };
-      return { ...p, geometria, ...gerarConforme({ ...p, geometria }) };
-    });
-
-  const regenerar = () => {
-    setProjeto((p) => ({ ...p, ...gerarConforme(p), editado: false }));
+  const dimensionar = (n, L) => {
+    if (n < g.paineis && projeto.barras.length && !confirm('Reduzir o vão reinicia a montagem. Continuar?')) return;
+    try {
+      setProjeto(redimensionar(projeto,n,L));
+    } catch (erro) {
+      alert(erro.message);
+    }
     setSelecao(null);
   };
 
@@ -88,7 +84,7 @@ export default function App() {
       barras: p.barras.map((b) => (b.grupo === grupo ? { ...b, camadas: n } : b)),
     }));
 
-  const setProjetoEditado = (fn) => setProjeto((p) => ({ ...fn(p), editado: true }));
+  const setProjetoEditado = (fn) => setProjeto((p) => montarProjeto(fn(p)));
 
   const barraSel = projeto.barras.find((b) => b.id === selecao);
   const setBarra = (campo, valor) =>
@@ -103,10 +99,13 @@ export default function App() {
     if (!f) return;
     f.text().then((t) => {
       try {
-        setProjeto({ ...projetoInicial(), ...JSON.parse(t) });
+        setProjeto(importar(JSON.parse(t)));
+        setDocumento(i => i+1);
+        setLivre(false);
+        setAba('resultados');
         setSelecao(null);
-      } catch {
-        alert('Arquivo inválido.');
+      } catch (erro) {
+        alert(erro.message);
       }
     });
     ev.target.value = '';
@@ -114,16 +113,15 @@ export default function App() {
   const imagem3D = () => canvasRef.current && baixar(canvasRef.current.toDataURL('image/png'), `${projeto.nome || 'ponte'}-3d.png`);
   const novo = () => {
     setProjeto(projetoInicial());
+    setDocumento(i => i+1);
+    setLivre(false);
+    setAba('resultados');
     setSelecao(null);
   };
 
   const kg = (N) => (N * N_PARA_KGF).toFixed(1);
   const g = projeto.geometria;
-  const semCortes = !!projeto.opcoes.semCortes;
-  const a = modulo(projeto.palito);
-  const vaoSC = g.paineis * a;
-  const alturaSC = (g.andares ?? 1) * alturaTriangulo(a);
-  const foraDoPalito = barrasForaDoPalito(projeto);
+  const cabe = espacamento(projeto).cabe;
   const eficiencia = analise.ok ? (analise.cargaRuptura * N_PARA_KGF * 1000) / materiais.massa : 0;
   const resSel = barraSel && analise.barras?.[barraSel.id];
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
@@ -143,62 +141,44 @@ export default function App() {
           <button onClick={novo}>Novo</button>
           <button onClick={() => arquivoRef.current.click()}>Abrir</button>
           <button onClick={salvarJSON}>Salvar arquivo</button>
-          <button onClick={imagem3D} disabled={layout === '2d'}>Imagem 3D</button>
-          <button onClick={() => window.print()}>Imprimir relatório</button>
+          <button onClick={imagem3D} disabled={!cabe || layout === '2d'}>Imagem 3D</button>
+          <button disabled={!analise.ok} onClick={() => window.print()}>Imprimir relatório</button>
           <input ref={arquivoRef} type="file" accept=".json,application/json" hidden onChange={abrirJSON} />
         </nav>
       </header>
 
       <aside className="esquerda">
         <section>
-          <h2>1. Modelo da treliça</h2>
-          <label className="check destaque">
-            <input type="checkbox" checked={semCortes} onChange={(e) => setSemCortes(e.target.checked)} />
-            Sem cortar palitos (cada barra = 1 palito)
+          <h2>1. Planeje a ponte</h2>
+          <label className="campo"><span>Modo</span>
+            <select value={livre ? 'livre' : 'desafio'} onChange={e => {
+              setLivre(e.target.value === 'livre');
+              setTestado(null);
+              setAba('resultados');
+            }}>
+              <option value="desafio">Desafio por etapas</option>
+              <option value="livre">Análise ao vivo</option>
+            </select>
           </label>
-          {semCortes ? (
-            <>
-              <Num rotulo="Triângulos na base" valor={g.paineis} onChange={(v) => setGeo('paineis', Math.min(20, Math.max(1, Math.round(v))))} min={1} max={20} />
-              <Num rotulo="Andares de triângulos" valor={g.andares ?? 1} onChange={(v) => setGeo('andares', Math.min(4, Math.max(1, Math.round(v))))} min={1} max={4} />
-              <table className="dados medidas">
-                <tbody>
-                  <tr><td>Barra (centro a centro dos nós)</td><td>{a.toFixed(0)} mm</td></tr>
-                  <tr><td>Vão</td><td>{vaoSC.toFixed(0)} mm</td></tr>
-                  <tr><td>Altura</td><td>{alturaSC.toFixed(0)} mm</td></tr>
-                  <tr><td>Largura entre treliças</td><td>{larguraEfetiva(projeto).toFixed(0)} mm</td></tr>
-                </tbody>
-              </table>
-              <p className="nota">Todas as barras têm o tamanho de um palito inteiro, então os triângulos são equiláteros. A largura é a que permite fazer as transversinas com um palito inteiro.</p>
-            </>
-          ) : (
-            <>
           <label className="campo">
-              <span>Tipo</span>
-              <select value={g.tipo} onChange={(e) => setGeo('tipo', e.target.value)}>
-                {Object.entries(TIPOS).map(([k, v]) => (
-                  <option key={k} value={k}>{v}</option>
-                ))}
-              </select>
-            </label>
-            <Num rotulo="Vão (entre apoios)" valor={g.vao} onChange={(v) => setGeo('vao', v)} min={100} max={2000} passo={10} unidade="mm" />
-            <Num rotulo="Altura" valor={g.altura} onChange={(v) => setGeo('altura', v)} min={20} max={600} passo={5} unidade="mm" />
-            <Num rotulo="Nº de painéis" valor={g.paineis} onChange={(v) => setGeo('paineis', Math.max(2, Math.round(v)))} min={2} max={20} />
-            <Num rotulo="Largura (entre treliças)" valor={g.largura} onChange={(v) => setGeo('largura', v)} min={30} max={400} passo={5} unidade="mm" />
-            </>
-          )}
-          {projeto.editado ? (
-            <div className="aviso">
-              Você editou a treliça à mão, então mudar os números acima não a redesenha.
-              <button onClick={regenerar}>Recriar a partir do modelo</button>
-            </div>
-          ) : (
-            <p className="nota">Dica: depois de escolher o modelo, você pode arrastar nós e adicionar ou apagar barras no desenho.</p>
-          )}
+            <span>Referência</span>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {Object.entries(TIPOS).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <Esquema tipo={tipo} />
+          <p className="nota">Observe como as barras se ligam. O esquema é só uma referência e pode ter comprimentos diferentes.</p>
+          <Num rotulo="Palito inteiro" valor={projeto.palito.comprimento} onChange={v => dimensionar(g.paineis, Math.min(1000, Math.max(20, v)))} min={Math.max(20, projeto.palito.largura * 2)} max={1000} unidade="mm" />
+          <div className="linha-camada"><span>Painéis na base</span>
+            <Contador valor={g.paineis} min={2} max={20} onChange={n => dimensionar(n, projeto.palito.comprimento)} />
+          </div>
+          <p className="nota">Vão de {g.vao} mm · Altura de {g.altura.toFixed(1)} mm</p>
         </section>
-
         <section>
-          <h2>2. Palitos por barra (camadas)</h2>
-          {Object.entries(GRUPOS).filter(([k]) => !(semCortes && k === 'montante')).map(([k, gr]) => (
+          <h2>2. Monte e reforce</h2>
+          {Object.entries(GRUPOS).map(([k, gr]) => (
             <div className="linha-camada" key={k}>
               <span><i style={{ background: gr.cor }} />{gr.nome}</span>
               <Contador valor={projeto.camadas[k]} onChange={(n) => setCamadasGrupo(k, n)} />
@@ -219,7 +199,7 @@ export default function App() {
         </section>
 
         <section>
-          <h2>3. Carga de teste</h2>
+          <h2>3. Configure o teste</h2>
           <Num rotulo="Carga total" valor={Number(kg(projeto.carga.total))} onChange={(v) => set('carga', 'total', v / N_PARA_KGF)} min={0} passo={0.5} unidade="kgf" />
           <label className="campo">
             <span>Aplicação</span>
@@ -232,10 +212,8 @@ export default function App() {
 
         <details>
           <summary>4. Palito e madeira (avançado)</summary>
-          <Num rotulo="Comprimento do palito" valor={projeto.palito.comprimento} onChange={(v) => set('palito', 'comprimento', v)} min={20} unidade="mm" />
-          <Num rotulo="Largura do palito" valor={projeto.palito.largura} onChange={(v) => set('palito', 'largura', v)} min={1} passo={0.5} unidade="mm" />
+          <Num rotulo="Largura do palito" valor={projeto.palito.largura} onChange={(v) => set('palito', 'largura', v)} min={1} max={projeto.palito.comprimento / 2} passo={0.5} unidade="mm" />
           <Num rotulo="Espessura do palito" valor={projeto.palito.espessura} onChange={(v) => set('palito', 'espessura', v)} min={0.5} passo={0.1} unidade="mm" />
-          <Num rotulo="Deslocamento das emendas" valor={projeto.palito.deslocamento ?? 57} onChange={(v) => set('palito', 'deslocamento', v)} min={0} unidade="mm" />
           <Num rotulo="Densidade" valor={projeto.palito.densidade} onChange={(v) => set('palito', 'densidade', v)} min={0.1} passo={0.05} unidade="g/cm³" />
           <Num rotulo="Módulo de elasticidade E" valor={projeto.material.E} onChange={(v) => set('material', 'E', v)} min={100} passo={100} unidade="MPa" />
           <Num rotulo="Resistência à tração" valor={projeto.material.ft} onChange={(v) => set('material', 'ft', v)} min={0.1} passo={0.5} unidade="MPa" />
@@ -249,22 +227,22 @@ export default function App() {
           {[['ambos', '2D + 3D'], ['2d', 'Só desenho 2D'], ['3d', 'Só 3D']].map(([k, v]) => (
             <button key={k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{v}</button>
           ))}
+          {analise.ok && <>
           <span className="sep" />
           <label className="check"><input type="checkbox" checked={colorir} onChange={(e) => setColorir(e.target.checked)} /> Cores de tração/compressão</label>
-          <label className="check"><input type="checkbox" checked={mostrarValores} onChange={(e) => setMostrarValores(e.target.checked)} /> Mostrar esforços (kgf)</label>
+          <label className="check"><input type="checkbox" checked={mostrarValores} onChange={(e) => setMostrarValores(e.target.checked)} /> Mostrar esforços (kgf)</label></>}
         </div>
         {layout !== '3d' && (
           <div className="painel painel-2d">
             <h3>Elevação de uma treliça lateral</h3>
             <Editor2D
+              key={documento + "/" + g.paineis}
               projeto={projeto}
               setProjeto={setProjetoEditado}
               analise={analise.ok ? analise : null}
               selecao={selecao}
               setSelecao={setSelecao}
               colorir={colorir && analise.ok}
-              semCortes={semCortes}
-              foraDoPalito={foraDoPalito}
               mostrarValores={mostrarValores}
             />
           </div>
@@ -274,7 +252,7 @@ export default function App() {
             <h3>Modelo 3D <small>arraste para girar · roda do mouse para zoom · botão direito para mover</small></h3>
             <div className="canvas3d">
               <Suspense fallback={<div className="carregando">Carregando 3D…</div>}>
-                <View3D projeto={projeto} analise={analise.ok ? analise : null} modoCor={colorir && analise.ok ? 'esforcos' : 'madeira'} canvasRef={canvasRef} />
+                {!cabe ? <div className="erro">Reduza as camadas para as laterais caberem nas travessas.</div> : <View3D projeto={projeto} analise={analise.ok ? analise : null} modoCor={colorir && analise.ok ? 'esforcos' : 'madeira'} canvasRef={canvasRef} />}
               </Suspense>
             </div>
           </div>
@@ -283,24 +261,25 @@ export default function App() {
 
       <aside className="direita">
         <div className="abas">
-          {[['resultados', 'Resultados'], ['materiais', 'Materiais'], ['ajuda', 'Como usar']].map(([k, v]) => (
+          {[['resultados', revelar ? 'Resultados' : 'Montagem'], ['materiais', 'Materiais'], ['ajuda', 'Como usar']].map(([k, v]) => (
             <button key={k} className={aba === k ? 'ativo' : ''} onClick={() => setAba(k)}>{v}</button>
           ))}
         </div>
 
         {aba === 'resultados' && (
           <>
-            {semCortes && !secaoTransversal(projeto).inteira && (
-              <div className="erro">
-                As treliças ficaram grossas demais (muitas camadas) para a transversina de 1 palito inteiro. Reduza as camadas ou as transversinas vão precisar de emenda.
-              </div>
+            {!livre && (
+              <section className="desafio">
+                <h2>{analise.ok ? 'Compare os resultados' : 'Monte sua ponte'}</h2>
+                <p>{projeto.barras.length} barras por lateral · {materiais.total} palitos na ponte</p>
+                {analise.ok ? <p>Qual barra você reforçaria? Edite a ponte para iniciar outra tentativa.</p> : <>
+                  <p>Clique em um ponto da base, gire o palito e clique para fixar a ponta. Os círculos vazios sugerem encaixes. Só as pontas criam ligações.</p>
+                  <p>Antes do teste, quanto você acha que a ponte pesa e que carga ela suporta?</p>
+                  <button className="ativo" disabled={!projeto.barras.length} onClick={() => setTestado(projeto)}>Testar ponte</button>
+                </>}
+              </section>
             )}
-            {foraDoPalito.length > 0 && (
-              <div className="erro">
-                {foraDoPalito.length} barra(s) não têm o tamanho de 1 palito ({a.toFixed(0)} mm entre nós) e precisariam de corte. Elas estão marcadas em vermelho no desenho.
-              </div>
-            )}
-            {!analise.ok ? (
+            {!revelar ? null : !analise.ok ? (
               <div className="erro">{analise.msg}</div>
             ) : (
               <div className="cartoes">
@@ -336,20 +315,14 @@ export default function App() {
               </div>
             )}
 
+            {analise.ok && <p className="nota">Estimativa para comparar projetos. O modelo idealiza as ligações nas pontas. Na montagem real, a área de colagem pode reduzir o vão e a resistência.</p>}
             <section className="selecionada">
               <h2>Barra selecionada</h2>
               {!barraSel ? (
-                <p className="nota">Clique numa barra do desenho (modo “Selecionar / mover”) para ver e mudar seus palitos.</p>
+                <p className="nota">Clique numa barra do desenho (modo “Selecionar”) para ver e mudar seus palitos.</p>
               ) : (
                 <>
-                  <label className="campo">
-                    <span>Tipo de barra</span>
-                    <select value={barraSel.grupo} onChange={(e) => setBarra('grupo', e.target.value)}>
-                      {Object.entries(GRUPOS).map(([k, gr]) => (
-                        <option key={k} value={k}>{gr.nome}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <p>{GRUPOS[barraSel.grupo].nome}</p>
                   <div className="linha-camada">
                     <span>Camadas de palito</span>
                     <Contador valor={barraSel.camadas} onChange={(n) => setBarra('camadas', n)} />
@@ -357,7 +330,7 @@ export default function App() {
                   <table className="dados">
                     <tbody>
                       <tr><td>Comprimento</td><td>{comprimento(porId[barraSel.a], porId[barraSel.b]).toFixed(1)} mm</td></tr>
-                      <tr><td>Palitos (por treliça)</td><td>{Math.ceil(comprimento(porId[barraSel.a], porId[barraSel.b]) / projeto.palito.comprimento - 1e-9) * barraSel.camadas}</td></tr>
+                      <tr><td>Palitos (por treliça)</td><td>{barraSel.camadas}</td></tr>
                       {resSel && (
                         <>
                           <tr><td>Esforço</td><td className={resSel.tracao ? 'tr' : 'co'}>{resSel.tracao ? 'Tração' : 'Compressão'} {kg(Math.abs(resSel.N))} kgf</td></tr>
@@ -380,9 +353,18 @@ export default function App() {
         {aba === 'ajuda' && <Ajuda />}
       </aside>
 
-      <Relatorio projeto={projeto} analise={analise} materiais={materiais} eficiencia={eficiencia} />
+      {analise.ok && <Relatorio projeto={projeto} analise={analise} materiais={materiais} eficiencia={eficiencia} />}
     </div>
   );
+}
+
+function Esquema({ tipo }) {
+  const { nos, barras } = referencia(tipo);
+  const mapa = Object.fromEntries(nos.map(n => [n.id,n]));
+  return <svg viewBox="-12 -12 624 144" role="img" aria-label={TIPOS[tipo]} width="100%">
+    {barras.map(b => <line key={b.id} x1={mapa[b.a].x} y1={120-mapa[b.a].y}
+      x2={mapa[b.b].x} y2={120-mapa[b.b].y} stroke={GRUPOS[b.grupo].cor} strokeWidth="6" strokeLinecap="round" />)}
+  </svg>;
 }
 
 function Medidor({ v }) {
@@ -412,8 +394,7 @@ function Materiais({ materiais, projeto }) {
         </tbody>
       </table>
       <p className="nota">
-        Contagem considerando palitos de {projeto.palito.comprimento} × {projeto.palito.largura} × {projeto.palito.espessura} mm, emendas
-        desencontradas entre camadas e as duas treliças laterais. Comprem uns 15% a mais para perdas. Peso inclui ~10% de cola.
+        Contagem considerando palitos de {projeto.palito.comprimento} × {projeto.palito.largura} × {projeto.palito.espessura} mm nas duas treliças e nas peças transversais. Cada camada usa um palito inteiro. Peso inclui ~10% de cola.
       </p>
     </section>
   );
@@ -424,8 +405,9 @@ function Ajuda() {
     <section className="ajuda">
       <h2>Como usar</h2>
       <ol>
-        <li><b>Escolha o modelo</b> da treliça (Pratt, Howe, Warren…) e ajuste vão, altura e número de painéis.</li>
-        <li><b>Ajuste o desenho:</b> arraste nós, crie nós e barras novas ou apague o que não quiser. Toda barra deve formar triângulos.</li>
+        <li>Compare as referências e escolha quantos palitos vão formar o vão.</li>
+        <li>Em <b>+ Barra</b>, escolha um ponto e clique na direção desejada ou informe o ângulo. O último ponto inicia a próxima barra. Use Esc para soltar. Os cruzamentos sem nó não são colados. Um quadrado articulado pode se deformar mesmo com todos os lados completos. A análise verifica a estabilidade. Use Apagar para desfazer ligações.</li>
+        <li>Em Desafio, monte primeiro e pressione <b>Testar ponte</b>. Cada alteração oculta a estimativa até o próximo teste.</li>
         <li><b>Defina as camadas</b> de palitos de cada tipo de barra. Mais camadas = barra mais forte e mais pesada.</li>
         <li><b>Veja os resultados:</b> azul é tração, vermelho é compressão. Barras comprimidas e longas podem <i>flambar</i> (envergar).</li>
         <li><b>Otimize:</b> busque a maior <i>eficiência</i> (carga ÷ peso), reforçando só as barras críticas.</li>
@@ -445,7 +427,7 @@ function Relatorio({ projeto, analise, materiais, eficiencia }) {
     <div className="relatorio">
       <h1>Relatório: {projeto.nome}</h1>
       <p>
-        Treliça {TIPOS[g.tipo]} · vão {g.vao} mm · altura {g.altura} mm · {g.paineis} painéis · largura {g.largura} mm
+        Treliça do aluno · vão {g.vao} mm · altura {g.altura.toFixed(1)} mm · {g.paineis} painéis · largura {g.largura} mm
       </p>
       {analise.ok && (
         <p>

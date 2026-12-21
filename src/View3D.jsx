@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei';
 import * as THREE from 'three';
-import { apoios, comprimento } from './model.js';
+import { apoios, espacamento, comprimento } from './model.js';
 import { montarPalitos, contornoPalito } from './palitos3d.js';
 
 const S = 0.01; // 1 unidade 3D = 100 mm
@@ -57,10 +57,11 @@ function Palitos({ pecas, palito }) {
 }
 
 function Cena({ projeto, analise, modoCor }) {
-  const { pecas, xc, yBase, zExt, W: Wef } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
+  const { pecas, xc, yBase, zExt } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
   const ap = apoios(projeto.nos);
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
-  const W = Wef;
+  const { W } = espacamento(projeto);
+  const piso = Math.min(...projeto.nos.map(n => n.y)) - 310;
   const mesas = ap
     ? [porId[ap.fixo].x - xc, porId[ap.movel].x - xc].map((x, i) => ({ x: x + (i === 0 ? -60 : 60), i }))
     : [];
@@ -99,27 +100,29 @@ function Cena({ projeto, analise, modoCor }) {
           );
         })
       )}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, (yBase - 310) * S, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, piso * S, 0]} receiveShadow>
         <planeGeometry args={[60, 60]} />
         <meshStandardMaterial color="#f3f4f6" />
       </mesh>
-      <gridHelper args={[60, 120, '#cbd5e1', '#e5e7eb']} position={[0, (yBase - 309) * S, 0]} />
+      <gridHelper args={[60, 120, '#cbd5e1', '#e5e7eb']} position={[0, (piso + 1) * S, 0]} />
     </>
   );
 }
 
 export default function View3D({ projeto, analise, modoCor, canvasRef }) {
-  const vao = projeto.geometria.vao * S;
+  const xs = projeto.nos.map(n=>n.x), ys = projeto.nos.map(n=>n.y);
+  const centro = (Math.min(...ys)+Math.max(...ys))*S/2;
+  const vao = Math.max(Math.max(...xs)-Math.min(...xs),projeto.geometria.altura*1.25)*S;
   return (
     <Canvas
       shadows
-      camera={{ position: [vao * 0.75, vao * 0.5, vao * 1.25], fov: 38, near: 0.01, far: 200 }}
+      camera={{ position: [vao * 0.75, centro + vao * 0.5, vao * 1.25], fov: 38, near: 0.01, far: 2000 }}
       gl={{ preserveDrawingBuffer: true, antialias: true }}
       onCreated={({ gl }) => canvasRef && (canvasRef.current = gl.domElement)}
     >
       <color attach="background" args={['#eef2f7']} />
       <Cena projeto={projeto} analise={analise} modoCor={modoCor} />
-      <OrbitControls makeDefault target={[0, projeto.geometria.altura * S * 0.4, 0]} />
+      <OrbitControls makeDefault target={[0, centro, 0]} />
       <GizmoHelper alignment="bottom-right" margin={[60, 60]}>
         <GizmoViewport labelColor="white" axisHeadScale={0.9} />
       </GizmoHelper>

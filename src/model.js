@@ -17,114 +17,15 @@ export const TIPOS = {
 };
 
 export const PADRAO = {
-  geometria: { tipo: 'pratt', vao: 600, altura: 120, paineis: 6, largura: 80, andares: 1 },
+  geometria: { tipo: 'warren', paineis: 4 },
   camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
-  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2, semCortes: true },
-  palito: { comprimento: 114, largura: 10, espessura: 2, densidade: 0.6, deslocamento: 57 },
+  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
+  palito: { comprimento: 114, largura: 10, espessura: 2, densidade: 0.6 },
   material: { E: 8000, ft: 10, fc: 8 },
   carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
 };
 
 const arred = (v) => Math.round(v * 10) / 10;
-
-// ---------- modo "sem cortes": toda barra tem o comprimento de 1 palito ----------
-/** Distância entre nós para uma barra de 1 palito inteiro (pontas arredondadas centradas nos nós). */
-export const modulo = (palito) => palito.comprimento - palito.largura;
-export const alturaTriangulo = (a) => (a * Math.sqrt(3)) / 2;
-
-/** Ponto da malha triangular mais próximo de (x, y). */
-export function pontoMalha(x, y, a) {
-  const h = alturaTriangulo(a);
-  const r = Math.max(0, Math.round(y / h));
-  const i = Math.round(x / a - r / 2);
-  return { x: (i + r / 2) * a, y: r * h };
-}
-
-/**
- * Treliça triangular (Warren) com todas as barras de 1 palito: `paineis` triângulos
- * na base e `andares` fileiras de triângulos empilhadas (forma de trapézio).
- */
-export function gerarTrelicaSemCorte(paineis, andares, palito, camadas) {
-  const a = modulo(palito);
-  const h = alturaTriangulo(a);
-  const n = Math.max(1, Math.round(paineis));
-  const R = Math.max(1, Math.min(Math.round(andares), n));
-  const nos = [];
-  const linhas = [];
-  for (let r = 0; r <= R; r++) {
-    const linha = [];
-    for (let i = 0; i <= n - r; i++) {
-      const no = { id: `n${nos.length}`, x: (i + r / 2) * a, y: r * h };
-      nos.push(no);
-      linha.push(no);
-    }
-    linhas.push(linha);
-  }
-  const barras = [];
-  const add = (p, q, grupo) => barras.push({ id: `b${barras.length}`, a: p.id, b: q.id, grupo, camadas: camadas[grupo] });
-  linhas.forEach((linha, r) => {
-    const grupoH = r === 0 ? 'banzo_inf' : r === R ? 'banzo_sup' : 'diagonal';
-    for (let i = 0; i < linha.length - 1; i++) add(linha[i], linha[i + 1], grupoH);
-    if (r < R) {
-      const cima = linhas[r + 1];
-      for (let i = 0; i < cima.length; i++) {
-        add(linha[i], cima[i], 'diagonal');
-        add(cima[i], linha[i + 1], 'diagonal');
-      }
-    }
-  });
-  return { nos, barras };
-}
-
-/** Barras cujo comprimento não é exatamente 1 palito (no modo sem cortes). */
-export function barrasForaDoPalito(projeto) {
-  if (!projeto.opcoes?.semCortes) return [];
-  const a = modulo(projeto.palito);
-  const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
-  return projeto.barras.filter((b) => porId[b.a] && porId[b.b] && Math.abs(comprimento(porId[b.a], porId[b.b]) - a) > 0.5);
-}
-
-/** Distância entre os planos das duas treliças. Sem cortes, a transversina é 1 palito inteiro. */
-export function larguraEfetiva(projeto) {
-  return secaoTransversal(projeto).W;
-}
-
-/**
- * Largura entre as treliças e se a transversina cabe num palito inteiro.
- * Se as treliças ficarem grossas demais (muitas camadas), não sobra espaço para a
- * pista com transversinas de 1 palito; então a largura aumenta e a transversina
- * precisa de emenda (avisamos o aluno).
- */
-export function secaoTransversal(projeto) {
-  if (!projeto.opcoes?.semCortes) return { W: projeto.geometria.largura, inteira: false };
-  const { kMin, kMax } = atribuirCamadas(projeto.nos, projeto.barras);
-  const { comprimento: Ls, largura: b, espessura: t } = projeto.palito;
-  const W = Ls - b + 2 * kMin * t;
-  const minimo = 2 * kMax * t + b + 2; // espaço para ao menos uma fila de pista
-  if (W >= minimo) return { W, inteira: true };
-  return { W: minimo, inteira: false };
-}
-
-/** Nós onde vai o travamento superior: fora da base e sem barras subindo a partir deles. */
-export function nosTravamento(nos, barras, yBase) {
-  const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
-  const sobe = new Set();
-  for (const b of barras) {
-    const A = porId[b.a];
-    const B = porId[b.b];
-    if (!A || !B) continue;
-    if (B.y > A.y + 1e-6) sobe.add(A.id);
-    if (A.y > B.y + 1e-6) sobe.add(B.id);
-  }
-  return nos.filter((n) => n.y > yBase + 1e-6 && !sobe.has(n.id));
-}
-
-/** Gera a treliça conforme o modo do projeto. */
-export function gerarConforme(p) {
-  return p.opcoes?.semCortes
-    ? gerarTrelicaSemCorte(p.geometria.paineis, p.geometria.andares ?? 1, p.palito, p.camadas)
-    : gerarTrelica(p.geometria, p.camadas);
-}
 
 export function grupoAutomatico(a, b, yBase = 0) {
   const dx = Math.abs(a.x - b.x);
@@ -136,8 +37,10 @@ export function grupoAutomatico(a, b, yBase = 0) {
 }
 
 /** Gera nós e barras de UMA treliça lateral a partir dos parâmetros. */
-export function gerarTrelica(geo, camadas) {
-  const { tipo, vao: L, altura: H } = geo;
+export function referencia(tipo) {
+  const geo = { tipo, vao: 600, altura: 120, paineis: 6 };
+  const camadas = PADRAO.camadas;
+  const { vao: L, altura: H } = geo;
   let n = Math.max(2, Math.round(geo.paineis));
   const nos = [];
   const barras = [];
@@ -213,13 +116,18 @@ export function secao(barra, palito) {
   return { A, I, b, t };
 }
 
-/** Apoios: nó mais à esquerda e mais à direita na cota mais baixa. */
+// Os apoios e as cargas seguem o tabuleiro, mesmo com barras abaixo dele.
+function nosDaBase(nos) {
+  const marcados = nos.filter(n => n.base);
+  const y = Math.min(...nos.map(n => n.y));
+  const base = marcados.length ? marcados : nos.filter(n => Math.abs(n.y-y)<1e-6);
+  return base.sort((a,b) => a.x-b.x);
+}
+
 export function apoios(nos) {
-  if (nos.length < 2) return null;
-  const yMin = Math.min(...nos.map((n) => n.y));
-  const base = nos.filter((n) => Math.abs(n.y - yMin) < 1e-6).sort((a, b) => a.x - b.x);
+  const base = nosDaBase(nos);
   if (base.length < 2) return null;
-  return { fixo: base[0].id, movel: base[base.length - 1].id, yBase: yMin };
+  return { fixo: base[0].id, movel: base[base.length - 1].id, yBase: base[0].y };
 }
 
 /** Cargas nodais em UMA treliça (a carga total é dividida entre as duas treliças laterais). */
@@ -227,7 +135,7 @@ export function cargasNodais(nos, carga) {
   const ap = apoios(nos);
   if (!ap) return {};
   const P = carga.total / 2;
-  const base = nos.filter((n) => Math.abs(n.y - ap.yBase) < 1e-6).sort((a, b) => a.x - b.x);
+  const base = nosDaBase(nos);
   const out = {};
   if (carga.modo === 'centro') {
     const xm = (base[0].x + base[base.length - 1].x) / 2;
@@ -274,6 +182,8 @@ function resolverSistema(K, F) {
 export function analisar(projeto) {
   const { nos, barras, palito, material, carga } = projeto;
   const res = { ok: false, msg: '', esforcos: {}, deslocamentos: {}, reacoes: {}, barras: {} };
+  if (!espacamento(projeto).cabe) return { ...res, msg: 'Reduza as camadas. As duas laterais não cabem no comprimento da travessa.' };
+  if (!(carga.total > 0)) return { ...res, msg: 'Escolha uma carga maior que zero.' };
   const ap = apoios(nos);
   if (!ap) return { ...res, msg: 'Defina pelo menos dois nós na base para os apoios.' };
   const idx = Object.fromEntries(nos.map((n, i) => [n.id, i]));
@@ -359,33 +269,114 @@ export function analisar(projeto) {
 }
 
 /**
- * Divide uma fileira de comprimento `total` em palitos de comprimento `Ls`.
- * A camada `j` começa deslocada de j·desloc, para as emendas não coincidirem.
- * Cada peça diz se suas pontas são arredondadas (ponta original do palito ou
- * ponta no nó) ou retas (corte feito na emenda).
+ * Distância entre nós de uma barra de 1 palito inteiro. As pontas arredondadas
+ * ficam centradas nos nós, então os palitos de uma ligação se sobrepõem
+ * (deslocados na espessura), como na modelagem do Revit.
  */
-export function pecasFileira(total, Ls, desloc, j, minimo = 12) {
-  if (total <= Ls + 0.5) return [{ a: 0, e: total, rA: true, rE: true }]; // cabe num palito inteiro
-  const o = (((j * desloc) % Ls) + Ls) % Ls;
-  const cortes = [];
-  let s = 0;
-  let e = Math.min(total, o > 1e-6 ? Ls - o : Ls);
-  if (e < minimo && total > minimo) e = Math.min(total, minimo);
-  while (s < total - 1e-6) {
-    cortes.push([s, e]);
-    s = e;
-    e = Math.min(total, s + Ls);
+export const passoNos = (palito) => palito.comprimento - palito.largura;
+
+export function baseDoVao(n, L) {
+  return Array.from({length:n+1}, (_,i) => ({id:`n${2*i}_0`, x:i*L, y:0, base:true}));
+}
+
+// Cada interseção permite ligar os dois nós com dois palitos inteiros.
+export function encaixes(origem, nos, L) {
+  const opcoes = [];
+  for (const n of nos) {
+    const d = comprimento(origem,n);
+    if (d < 1e-7 || d > 2*L + 1e-7) continue;
+    const h = Math.sqrt(Math.max(0,L*L - d*d/4));
+    for (const sinal of [-1,1]) {
+      const ponto = {
+        x: (origem.x+n.x)/2 - sinal*h*(n.y-origem.y)/d,
+        y: (origem.y+n.y)/2 + sinal*h*(n.x-origem.x)/d,
+      };
+      if (![...nos,...opcoes].some(o => comprimento(o,ponto)<1e-6)) opcoes.push(ponto);
+    }
   }
-  const n = cortes.length;
-  if (n > 1 && cortes[n - 1][1] - cortes[n - 1][0] < minimo) {
-    const falta = minimo - (cortes[n - 1][1] - cortes[n - 1][0]);
-    cortes[n - 2][1] -= falta;
-    cortes[n - 1][0] -= falta;
+  return opcoes;
+}
+
+export function pontaLivre(origem, angulo, L) {
+  const rad = angulo*Math.PI/180;
+  return { x:origem.x + L*Math.cos(rad), y:origem.y + L*Math.sin(rad) };
+}
+
+export function redimensionar(p, n, L) {
+  const escala = (L - p.palito.largura) / passoNos(p.palito);
+  const nos = p.nos.filter(o => !o.base).map(o => ({...o,x:o.x*escala,y:o.y*escala}));
+  return montarProjeto({...p, nos, geometria:{...p.geometria,paineis:n},
+    palito:{...p.palito,comprimento:L}}, n < p.geometria.paineis ? [] : p.barras);
+}
+
+export function montarProjeto(p, barras = p.barras) {
+  const L = passoNos(p.palito);
+  const n = p.geometria.paineis;
+  if (!Number.isFinite(L) || L < 20 || !Number.isInteger(n) || n < 2 || n > 20)
+    throw Error('Dimensões inválidas.');
+  const pontos = baseDoVao(n,L);
+  const baseIds = new Set(pontos.map(o => o.id));
+  for (const o of p.nos ?? []) {
+    if (baseIds.has(o.id)) continue;
+    if (!/^n[0-9]+(_[0-9]+)?$/.test(o.id) || !Number.isFinite(o.x) || !Number.isFinite(o.y) ||
+        pontos.some(q => q.id === o.id || comprimento(o,q)<1e-7))
+      throw Error('Ponto inválido ou repetido.');
+    pontos.push({id:o.id,x:o.x,y:o.y});
   }
-  return cortes.map(([a, b]) => {
-    const inteiro = b - a >= Ls - 1e-6;
-    return { a, e: b, rA: inteiro || a < 1e-6, rE: inteiro || b > total - 1e-6 };
-  });
+  const mapa = new Map(pontos.map(no => [no.id, no]));
+  const usados = new Set();
+  const pares = new Set();
+  const ids = new Set();
+  for (const b of barras) {
+    const a = mapa.get(b.a), fim = mapa.get(b.b);
+    const par = [b.a,b.b].sort().join('/');
+    if (!a || !fim || Math.abs(comprimento(a,fim)-L) > 1e-6 ||
+        pares.has(par) || ids.has(b.id) || !Object.hasOwn(GRUPOS,b.grupo) ||
+        !Number.isInteger(b.camadas) || b.camadas < 1 || b.camadas > 12)
+      throw Error('Use um projeto com barras de um palito inteiro entre dois nós.');
+    pares.add(par);
+    ids.add(b.id);
+    usados.add(b.a);
+    usados.add(b.b);
+  }
+  const nos = pontos.filter(no => no.base || usados.has(no.id));
+  const geometria = { ...p.geometria, vao: n*L, altura: Math.max(...nos.map(no => no.y)) - Math.min(...nos.map(no => no.y)), largura: L };
+  return { ...p, geometria, nos, barras };
+}
+
+export function importar(p) {
+  if (p.versao !== 2) throw Error('Projeto antigo com cortes. Abra um arquivo criado no modo de palitos inteiros.');
+  const positivos = [p.palito.largura, p.palito.espessura, p.palito.densidade,
+    p.material.E, p.material.ft, p.material.fc];
+  if (positivos.some(v => !Number.isFinite(v) || v <= 0) ||
+      p.palito.largura < 1 || p.palito.largura > p.palito.comprimento/2 ||
+      p.palito.comprimento > 1000 || !Number.isFinite(p.carga.total) ||
+      !Number.isFinite(p.opcoes.folgaTabuleiro) || p.opcoes.folgaTabuleiro < 0 ||
+      Object.keys(PADRAO.camadas).some(k => !Number.isInteger(p.camadas[k]) || p.camadas[k] < 1 || p.camadas[k] > 12))
+    throw Error('Parâmetros do projeto inválidos.');
+  let novo;
+  try {
+    novo = montarProjeto(p);
+  } catch (erro) {
+    // projetos salvos quando a distância entre nós era o comprimento do palito
+    const esc = passoNos(p.palito) / p.palito.comprimento;
+    p = { ...p, nos: p.nos.map((n) => ({ ...n, x: n.x * esc, y: n.y * esc })) };
+    try {
+      novo = montarProjeto(p);
+    } catch {
+      throw erro;
+    }
+  }
+  if (p.nos.length !== novo.nos.length || novo.nos.some(n => {
+    const original = p.nos.find(o => o.id === n.id);
+    return !original || !(comprimento(n, original) < 1e-6);
+  })) throw Error('Os pontos do arquivo não correspondem à montagem.');
+  return novo;
+}
+
+// Palitos transversais entre as travessas da base.
+export function pistaPorPainel(p) {
+  return Math.max(0, Math.floor(passoNos(p.palito) / (p.palito.largura + p.opcoes.folgaTabuleiro)) - 1);
 }
 
 const CORDAS = new Set(['banzo_inf', 'banzo_sup']);
@@ -404,10 +395,16 @@ export function atribuirCamadas(nos, barras) {
     ...validas.filter((b) => !CORDAS.has(b.grupo)).sort((p, q) => xm(p) - xm(q)),
   ];
   const k = {};
-  const noNo = {};
+  const colocadas = [];
+  const lado = (a,b,c) => (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
   for (const b of ordem) {
     const n = b.camadas;
-    const vizinhas = [...(noNo[b.a] || []), ...(noNo[b.b] || [])];
+    const a = porId[b.a], fim = porId[b.b];
+    const vizinhas = colocadas.filter(o => {
+      const c = porId[o.a], d = porId[o.b];
+      return a===c || a===d || fim===c || fim===d ||
+        (lado(a,fim,c)*lado(a,fim,d)<0 && lado(c,d,a)*lado(c,d,fim)<0);
+    });
     const k0 = -Math.floor(n / 2);
     for (let d = 0; d < 200; d++) {
       const kk = k0 + (d % 2 ? (d + 1) / 2 : -d / 2);
@@ -417,8 +414,7 @@ export function atribuirCamadas(nos, barras) {
         break;
       }
     }
-    (noNo[b.a] = noNo[b.a] || []).push(b);
-    (noNo[b.b] = noNo[b.b] || []).push(b);
+    colocadas.push(b);
   }
   let kMin = 0;
   let kMax = 0;
@@ -429,24 +425,12 @@ export function atribuirCamadas(nos, barras) {
   return { k, kMin, kMax };
 }
 
-/**
- * Pista sem cortes: palitos inteiros no sentido do vão, apoiados de uma
- * transversina à seguinte, em faixas alternadas para as pontas não se cruzarem.
- */
-export function pistaSemCorte(nos, yBase, gap, b, folga) {
-  const base = nos.filter((n) => Math.abs(n.y - yBase) < 1e-6).sort((p, q) => p.x - q.x);
-  const passo = b + folga;
-  const m = Math.floor((gap + folga) / passo);
-  const out = [];
-  if (m < 1) return out;
-  for (let j = 0; j < base.length - 1; j++) {
-    for (let l = 0; l < m; l++) {
-      if (m > 1 && l % 2 !== j % 2) continue;
-      // com uma só faixa, os palitos de painéis vizinhos sobem uma espessura (alternados)
-      out.push({ x0: base[j].x, x1: base[j + 1].x, z: -((m - 1) / 2) * passo + l * passo, nivel: m > 1 ? 0 : j % 2 });
-    }
-  }
-  return out;
+export function espacamento(p) {
+  const { k, kMin, kMax } = atribuirCamadas(p.nos, p.barras);
+  const { comprimento: L, largura: b, espessura: t } = p.palito;
+  const minimo = 2*kMax*t;
+  const maximo = L - b + 2*kMin*t; // faces externas dentro da parte reta da travessa
+  return { k, W: Math.max(minimo, Math.min(0.75*L, maximo)), cabe: minimo <= maximo };
 }
 
 /** Lista de materiais para a ponte completa, contando os palitos do modelo 3D. */
@@ -454,12 +438,6 @@ export function listaMateriais(projeto) {
   const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const { comprimento: Ls, largura: b, espessura: t } = palito;
-  const desl = palito.deslocamento ?? Ls / 2;
-  const contar = (total, nCam) => {
-    let c = 0;
-    for (let j = 0; j < nCam; j++) c += pecasFileira(total, Ls, desl, j).length;
-    return c;
-  };
   const linhas = [];
   const porGrupo = {};
   for (const br of barras) {
@@ -467,33 +445,22 @@ export function listaMateriais(projeto) {
     const L = comprimento(porId[br.a], porId[br.b]);
     const g = (porGrupo[br.grupo] = porGrupo[br.grupo] || { qtd: 0, palitos: 0, comp: 0 });
     g.qtd += 2;
-    g.palitos += 2 * contar(L + b, br.camadas);
+    g.palitos += 2 * br.camadas;
     g.comp += 2 * L;
   }
   for (const [g, v] of Object.entries(porGrupo)) linhas.push({ item: GRUPOS[g]?.nome || g, ...v });
   const ap = apoios(nos);
-  const yBase = ap ? ap.yBase : 0;
-  const { W, inteira } = secaoTransversal(projeto);
-  const { kMin, kMax } = atribuirCamadas(nos, barras);
-  const compTrans = inteira ? Ls : W - 2 * kMin * t; // da face externa de uma treliça à da outra
-  const porTrans = contar(compTrans, camadas.transversina);
-  const nInf = nos.filter((n) => Math.abs(n.y - yBase) < 1e-6).length;
+  const compTrans = Ls;
+  const porTrans = camadas.transversina;
+  const nInf = nos.filter(n => n.base).length;
   linhas.push({ item: 'Transversinas inferiores', qtd: nInf, palitos: nInf * porTrans, comp: nInf * compTrans });
   if (opcoes.travamentoSuperior) {
-    const nSup = nosTravamento(nos, barras, yBase).length;
+    const nSup = nos.length - nInf;
     linhas.push({ item: 'Travamento superior', qtd: nSup, palitos: nSup * porTrans, comp: nSup * compTrans });
   }
   if (opcoes.tabuleiro && ap) {
-    const gap = W - 2 * kMax * t - 1;
-    if (opcoes.semCortes) {
-      const pistas = pistaSemCorte(nos, yBase, gap, b, opcoes.folgaTabuleiro);
-      linhas.push({ item: 'Tabuleiro (pista)', qtd: pistas.length, palitos: pistas.length, comp: pistas.length * Ls });
-    } else {
-      const vao = porId[ap.movel].x - porId[ap.fixo].x;
-      const qtd = Math.floor(vao / (b + opcoes.folgaTabuleiro));
-      const compPista = Math.max(0, gap);
-      linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd * contar(compPista, 1), comp: qtd * compPista });
-    }
+    const qtd = geometria.paineis * pistaPorPainel(projeto);
+    linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd, comp: qtd * Ls });
   }
   const total = linhas.reduce((s, l) => s + l.palitos, 0);
   const volPalito = (Ls * b * t) / 1000; // cm³
@@ -503,9 +470,7 @@ export function listaMateriais(projeto) {
 
 export function projetoInicial() {
   const base = structuredClone(PADRAO);
-  base.geometria.paineis = 5;
-  const { nos, barras } = gerarConforme(base);
-  return { nome: 'Minha ponte', ...base, nos, barras };
+  return montarProjeto({ nome: 'Minha ponte', versao: 2, ...base, barras: [] });
 }
 
 export const N_PARA_KGF = 1 / 9.80665;

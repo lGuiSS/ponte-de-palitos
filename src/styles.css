@@ -126,7 +126,13 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto 70vh auto; grid-template-areas: 'topo' 'esq' 'centro' 'dir'; height: auto; }
 }
 
-.check.destaque { background: var(--destaque-claro); padding: 6px 8px; border-radius: 6px; font-weight: 600; }
-table.medidas { margin: 6px 0; }
-.editor2d .malha { fill: #cbd5e1; pointer-events: none; }
-.aviso-editor { font-size: 12px; color: #b91c1c; }
+.editor2d .no.livre { stroke: #8494a7; fill: #eef2f7; }
+.editor2d .no.vizinho { stroke: #047857; fill: #6ee7b7; stroke-width: 2; }
+.editor2d .no:hover { stroke: #b45309; fill: #fde68a; }
+.desafio { background: #fffbeb; padding: 14px; border-radius: 10px; margin-bottom: 14px; }
+.desafio p { font-size: 13px; line-height: 1.5; }
+.desafio button { width: 100%; padding: 10px; font-weight: 600; }
+
+.angulo, .angulo form { display:flex; align-items:center; gap:6px; font-size:12px; }
+.angulo input[type=number] { width:62px; padding:4px; border:1px solid var(--borda); border-radius:5px; }
+.editor2d svg.modo-barra { cursor:crosshair; }

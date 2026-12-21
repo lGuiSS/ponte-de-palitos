@@ -2,11 +2,11 @@
 // - cada palito tem pontas arredondadas; nas barras, as pontas ficam centradas nos nós;
 // - em cada ligação as barras ficam deslocadas na espessura (empilhadas lado a lado),
 //   sobrepondo-se na vista lateral sem se atravessarem;
-// - barras com várias camadas têm emendas desencontradas (deslocamento entre camadas);
+// - barras com várias camadas usam um palito inteiro por camada;
 // - transversinas passam por baixo do banzo inferior, o travamento por cima do
-//   banzo superior e a pista apoia sobre as transversinas.
+//   banzo superior e a pista ocupa os intervalos entre transversinas.
 import * as THREE from 'three';
-import { apoios, atribuirCamadas, nosTravamento, pecasFileira, pistaSemCorte, secaoTransversal } from './model.js';
+import { apoios, espacamento, passoNos, pistaPorPainel } from './model.js';
 
 const FOLGA_Z = 0.02; // mm entre camadas (só para não haver faces coincidentes)
 
@@ -55,16 +55,15 @@ export function montarPalitos(projeto, analise, modoCor) {
   const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const { comprimento: Ls, largura: b, espessura: t } = palito;
-  const desl = palito.deslocamento ?? Ls / 2;
-  const { W, inteira } = secaoTransversal(projeto);
-  const semCortes = !!opcoes.semCortes;
+
+
   const xs = nos.map((n) => n.x);
   const xc = (Math.min(...xs) + Math.max(...xs)) / 2;
   const pecas = [];
   let seed = 1;
 
   const validas = barras.filter((br) => porId[br.a] && porId[br.b] && br.a !== br.b);
-  const { k, kMin, kMax } = atribuirCamadas(nos, validas);
+  const { k, W } = espacamento(projeto);
 
   /**
    * Fileira(s) de palitos ao longo de p0->p1 (p0/p1 são os extremos das peças, já
@@ -80,19 +79,17 @@ export function montarPalitos(projeto, analise, modoCor) {
     const base = new THREE.Matrix4().makeBasis(dir, eixoLarg, eixoEsp);
     if (base.determinant() < 0) throw new Error('base de palito não é destra');
     const quat = new THREE.Quaternion().setFromRotationMatrix(base);
-    camadasZ.forEach((z0, j) => {
-      for (const pc of pecasFileira(total, Ls, desl, j)) {
-        const len = pc.e - pc.a;
-        const meio = (pc.a + pc.e) / 2;
+    camadasZ.forEach((z0) => {
+        const len = Ls;
+        const meio = total / 2;
         const pos = p0.clone().addScaledVector(dir, meio).addScaledVector(eixoEsp, z0 + t / 2);
         // contorno no plano da peça (para a verificação de sobreposição)
-        const cont = contornoPalito(len, b, pc.rA, pc.rE).map(([u, v]) => {
+        const cont = contornoPalito(len, b, true, true).map(([u, v]) => {
           const P = pos.clone().addScaledVector(dir, u).addScaledVector(eixoLarg, v);
           return plano === 'xy' ? { x: P.x, y: P.y } : { x: P.x, y: P.z };
         });
         const faixa = [z0 + FOLGA_Z / 2, z0 + t - FOLGA_Z / 2];
-        pecas.push({ pos, quat, len, rA: pc.rA, rE: pc.rE, cor: cor ?? corMadeira(seed++), tag, plano, cont, faixa });
-      }
+        pecas.push({ pos, quat, len, rA: true, rE: true, cor: cor ?? corMadeira(seed++), tag, plano, cont, faixa });
     });
   };
 
@@ -106,6 +103,7 @@ export function montarPalitos(projeto, analise, modoCor) {
       const A = porId[br.a];
       const B = porId[br.b];
       const d = new THREE.Vector3(B.x - A.x, B.y - A.y, 0).normalize();
+      // pontas arredondadas centradas nos nós: o palito passa b/2 além de cada nó
       const p0 = new THREE.Vector3(A.x - xc, A.y, 0).addScaledVector(d, -b / 2);
       const p1 = new THREE.Vector3(B.x - xc, B.y, 0).addScaledVector(d, b / 2);
       // largura no plano; o sinal mantém a base (dir, largura, espessura) destra
@@ -145,57 +143,40 @@ export function montarPalitos(projeto, analise, modoCor) {
   const Tt = nt * t;
   const X = new THREE.Vector3(1, 0, 0);
   const Y = new THREE.Vector3(0, 1, 0);
-  const zExt = W / 2 - kMin * t; // face externa
-  const zTrans = inteira ? Ls / 2 : zExt; // sem cortes: transversina = 1 palito inteiro
-  const zInt = W / 2 - kMax * t; // face interna
+  const zExt = Ls / 2;
   const topos = [];
-  const travados = new Set(opcoes.travamentoSuperior ? nosTravamento(nos, validas, yBase).map((n) => n.id) : []);
   for (const n of nos) {
-    const naBase = Math.abs(n.y - yBase) < 1e-6;
-    if (!naBase && !travados.has(n.id)) continue;
+    const naBase = n.base;
+    if (!naBase && !opcoes.travamentoSuperior) continue;
     const { mx, mn } = extremos(n);
     const y0 = naBase ? mn - Tt - 0.02 : mx + 0.02;
     if (naBase) topos.push(mn - 0.02);
     const camadasY = [];
     for (let j = 0; j < nt; j++) camadasY.push(y0 + j * t);
     const ini = pecas.length;
-    fileira(new THREE.Vector3(n.x - xc, 0, -zTrans), new THREE.Vector3(n.x - xc, 0, zTrans), X, Y, camadasY, corTrans, `trans:${n.id}`, 'xz');
+    fileira(new THREE.Vector3(n.x - xc, 0, -zExt), new THREE.Vector3(n.x - xc, 0, zExt), X, Y, camadasY, corTrans, `trans:${n.id}`, 'xz');
     for (let i = ini; i < pecas.length; i++) {
       const pc = pecas[i];
       const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
       pc.faixa = [ymin, ymin + t - FOLGA_Z];
     }
   }
-  const fixarFaixaY = (ini) => {
-    for (let i = ini; i < pecas.length; i++) {
-      const pc = pecas[i];
-      const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
-      pc.faixa = [ymin, ymin + t - FOLGA_Z];
-    }
-  };
-  if (opcoes.tabuleiro && ap && topos.length && zInt > 3) {
-    const yT = Math.max(...topos) + 0.02; // apoia sobre as transversinas
-    if (semCortes) {
-      // palitos inteiros no sentido do vão, de uma transversina à outra
-      const Zneg = new THREE.Vector3(0, 0, -1);
-      for (const f of pistaSemCorte(nos, yBase, 2 * zInt - 1, b, opcoes.folgaTabuleiro)) {
-        const ini = pecas.length;
-        fileira(new THREE.Vector3(f.x0 - xc - b / 2, 0, f.z), new THREE.Vector3(f.x1 - xc + b / 2, 0, f.z), Zneg, Y, [yT + f.nivel * t], corTrans, 'pista', 'xz');
-        fixarFaixaY(ini);
-      }
-    } else {
-      const x0 = porId[ap.fixo].x;
-      const x1 = porId[ap.movel].x;
-      const passo = b + opcoes.folgaTabuleiro;
-      const e = zInt - 0.5;
-      for (let x = x0 + b / 2; x <= x1 - b / 2 + 1e-6; x += passo) {
-        const ini = pecas.length;
-        fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, [yT], corTrans, 'pista', 'xz');
-        fixarFaixaY(ini);
+  if (opcoes.tabuleiro && ap && topos.length) {
+    const qtd = pistaPorPainel(projeto);
+    const yT = Math.min(...topos) - t;
+    const e = zExt;
+    for (let i = 0; i < geometria.paineis * qtd; i++) {
+      const x = (Math.floor(i/qtd) + (i%qtd + 1)/(qtd+1))*passoNos(palito);
+      const ini = pecas.length;
+      fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, [yT], corTrans, 'pista', 'xz');
+      for (let i = ini; i < pecas.length; i++) {
+        const pc = pecas[i];
+        const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
+        pc.faixa = [ymin, ymin + t - FOLGA_Z];
       }
     }
   }
-  return { pecas, xc, yBase, zExt: Math.max(zExt, zTrans), W };
+  return { pecas, xc, yBase, zExt };
 }
 
 // ---------- geometria 2D ----------
