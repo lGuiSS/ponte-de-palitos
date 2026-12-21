@@ -57,10 +57,10 @@ function Palitos({ pecas, palito }) {
 }
 
 function Cena({ projeto, analise, modoCor }) {
-  const { pecas, xc, yBase, zExt } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
+  const { pecas, xc, yBase, zExt, W: Wef } = useMemo(() => montarPalitos(projeto, analise, modoCor), [projeto, analise, modoCor]);
   const ap = apoios(projeto.nos);
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
-  const W = projeto.geometria.largura;
+  const W = Wef;
   const mesas = ap
     ? [porId[ap.fixo].x - xc, porId[ap.movel].x - xc].map((x, i) => ({ x: x + (i === 0 ? -60 : 60), i }))
     : [];

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Editor2D from './Editor2D.jsx';
-import { GRUPOS, TIPOS, N_PARA_KGF, analisar, gerarTrelica, listaMateriais, projetoInicial, comprimento } from './model.js';
+import { GRUPOS, TIPOS, N_PARA_KGF, analisar, gerarConforme, listaMateriais, projetoInicial, comprimento, modulo, alturaTriangulo, larguraEfetiva, barrasForaDoPalito, secaoTransversal } from './model.js';
 
 const View3D = lazy(() => import('./View3D.jsx'));
 const CHAVE = 'ponte-palitos:v1';
@@ -54,17 +54,30 @@ export default function App() {
   const analise = useMemo(() => analisar(projeto), [projeto]);
   const materiais = useMemo(() => listaMateriais(projeto), [projeto]);
 
-  const set = (secao, campo, valor) => setProjeto((p) => ({ ...p, [secao]: { ...p[secao], [campo]: valor } }));
+  const set = (secao, campo, valor) =>
+    setProjeto((p) => {
+      const np = { ...p, [secao]: { ...p[secao], [campo]: valor } };
+      // sem cortes: mudar o palito muda o tamanho das barras, então redesenha a treliça
+      if (secao === 'palito' && np.opcoes.semCortes && !np.editado && (campo === 'comprimento' || campo === 'largura'))
+        return { ...np, ...gerarConforme(np) };
+      return np;
+    });
+
+  const setSemCortes = (v) =>
+    setProjeto((p) => {
+      const np = { ...p, opcoes: { ...p.opcoes, semCortes: v }, editado: false };
+      return { ...np, ...gerarConforme(np) };
+    });
 
   const setGeo = (campo, valor) =>
     setProjeto((p) => {
       const geometria = { ...p.geometria, [campo]: valor };
       if (campo === 'largura' || p.editado) return { ...p, geometria };
-      return { ...p, geometria, ...gerarTrelica(geometria, p.camadas) };
+      return { ...p, geometria, ...gerarConforme({ ...p, geometria }) };
     });
 
   const regenerar = () => {
-    setProjeto((p) => ({ ...p, ...gerarTrelica(p.geometria, p.camadas), editado: false }));
+    setProjeto((p) => ({ ...p, ...gerarConforme(p), editado: false }));
     setSelecao(null);
   };
 
@@ -106,6 +119,11 @@ export default function App() {
 
   const kg = (N) => (N * N_PARA_KGF).toFixed(1);
   const g = projeto.geometria;
+  const semCortes = !!projeto.opcoes.semCortes;
+  const a = modulo(projeto.palito);
+  const vaoSC = g.paineis * a;
+  const alturaSC = (g.andares ?? 1) * alturaTriangulo(a);
+  const foraDoPalito = barrasForaDoPalito(projeto);
   const eficiencia = analise.ok ? (analise.cargaRuptura * N_PARA_KGF * 1000) / materiais.massa : 0;
   const resSel = barraSel && analise.barras?.[barraSel.id];
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
@@ -134,18 +152,40 @@ export default function App() {
       <aside className="esquerda">
         <section>
           <h2>1. Modelo da treliça</h2>
-          <label className="campo">
-            <span>Tipo</span>
-            <select value={g.tipo} onChange={(e) => setGeo('tipo', e.target.value)}>
-              {Object.entries(TIPOS).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
+          <label className="check destaque">
+            <input type="checkbox" checked={semCortes} onChange={(e) => setSemCortes(e.target.checked)} />
+            Sem cortar palitos (cada barra = 1 palito)
           </label>
-          <Num rotulo="Vão (entre apoios)" valor={g.vao} onChange={(v) => setGeo('vao', v)} min={100} max={2000} passo={10} unidade="mm" />
-          <Num rotulo="Altura" valor={g.altura} onChange={(v) => setGeo('altura', v)} min={20} max={600} passo={5} unidade="mm" />
-          <Num rotulo="Nº de painéis" valor={g.paineis} onChange={(v) => setGeo('paineis', Math.max(2, Math.round(v)))} min={2} max={20} />
-          <Num rotulo="Largura (entre treliças)" valor={g.largura} onChange={(v) => setGeo('largura', v)} min={30} max={400} passo={5} unidade="mm" />
+          {semCortes ? (
+            <>
+              <Num rotulo="Triângulos na base" valor={g.paineis} onChange={(v) => setGeo('paineis', Math.min(20, Math.max(1, Math.round(v))))} min={1} max={20} />
+              <Num rotulo="Andares de triângulos" valor={g.andares ?? 1} onChange={(v) => setGeo('andares', Math.min(4, Math.max(1, Math.round(v))))} min={1} max={4} />
+              <table className="dados medidas">
+                <tbody>
+                  <tr><td>Barra (centro a centro dos nós)</td><td>{a.toFixed(0)} mm</td></tr>
+                  <tr><td>Vão</td><td>{vaoSC.toFixed(0)} mm</td></tr>
+                  <tr><td>Altura</td><td>{alturaSC.toFixed(0)} mm</td></tr>
+                  <tr><td>Largura entre treliças</td><td>{larguraEfetiva(projeto).toFixed(0)} mm</td></tr>
+                </tbody>
+              </table>
+              <p className="nota">Todas as barras têm o tamanho de um palito inteiro, então os triângulos são equiláteros. A largura é a que permite fazer as transversinas com um palito inteiro.</p>
+            </>
+          ) : (
+            <>
+          <label className="campo">
+              <span>Tipo</span>
+              <select value={g.tipo} onChange={(e) => setGeo('tipo', e.target.value)}>
+                {Object.entries(TIPOS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <Num rotulo="Vão (entre apoios)" valor={g.vao} onChange={(v) => setGeo('vao', v)} min={100} max={2000} passo={10} unidade="mm" />
+            <Num rotulo="Altura" valor={g.altura} onChange={(v) => setGeo('altura', v)} min={20} max={600} passo={5} unidade="mm" />
+            <Num rotulo="Nº de painéis" valor={g.paineis} onChange={(v) => setGeo('paineis', Math.max(2, Math.round(v)))} min={2} max={20} />
+            <Num rotulo="Largura (entre treliças)" valor={g.largura} onChange={(v) => setGeo('largura', v)} min={30} max={400} passo={5} unidade="mm" />
+            </>
+          )}
           {projeto.editado ? (
             <div className="aviso">
               Você editou a treliça à mão, então mudar os números acima não a redesenha.
@@ -158,7 +198,7 @@ export default function App() {
 
         <section>
           <h2>2. Palitos por barra (camadas)</h2>
-          {Object.entries(GRUPOS).map(([k, gr]) => (
+          {Object.entries(GRUPOS).filter(([k]) => !(semCortes && k === 'montante')).map(([k, gr]) => (
             <div className="linha-camada" key={k}>
               <span><i style={{ background: gr.cor }} />{gr.nome}</span>
               <Contador valor={projeto.camadas[k]} onChange={(n) => setCamadasGrupo(k, n)} />
@@ -223,6 +263,8 @@ export default function App() {
               selecao={selecao}
               setSelecao={setSelecao}
               colorir={colorir && analise.ok}
+              semCortes={semCortes}
+              foraDoPalito={foraDoPalito}
               mostrarValores={mostrarValores}
             />
           </div>
@@ -248,6 +290,16 @@ export default function App() {
 
         {aba === 'resultados' && (
           <>
+            {semCortes && !secaoTransversal(projeto).inteira && (
+              <div className="erro">
+                As treliças ficaram grossas demais (muitas camadas) para a transversina de 1 palito inteiro. Reduza as camadas ou as transversinas vão precisar de emenda.
+              </div>
+            )}
+            {foraDoPalito.length > 0 && (
+              <div className="erro">
+                {foraDoPalito.length} barra(s) não têm o tamanho de 1 palito ({a.toFixed(0)} mm entre nós) e precisariam de corte. Elas estão marcadas em vermelho no desenho.
+              </div>
+            )}
             {!analise.ok ? (
               <div className="erro">{analise.msg}</div>
             ) : (

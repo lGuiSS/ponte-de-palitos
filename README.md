@@ -3,6 +3,7 @@
 App web para alunos do ensino médio projetarem pontes de palitos de picolé sem precisar do Revit.
 
 ## O que faz
+- **Modo sem cortes (padrão)**: toda barra tem o comprimento de 1 palito inteiro (104 mm entre nós para palitos de 114 × 10 mm), formando treliças de triângulos equiláteros com 1 a 4 andares. O editor encaixa os nós numa malha triangular e só aceita barras de 1 palito. Transversinas, travamento e pista também usam palitos inteiros.
 - **Modelos de treliça**: Pratt, Howe, Warren, Warren com montantes e Arco, com vão, altura, nº de painéis e largura ajustáveis.
 - **Editor 2D** da treliça lateral: arrastar nós, criar nós e barras, apagar, escolher camadas de palitos por barra.
 - **Visualização 3D** (Three.js): duas treliças, transversinas, travamento superior e tabuleiro, palito por palito, com emendas desencontradas. Como na modelagem do Revit: palitos com pontas arredondadas centradas nos nós, peças de cada ligação deslocadas na espessura (empilhadas lado a lado) e emendas desencontradas entre camadas (deslocamento ajustável). Nenhum palito atravessa outro. Cores de madeira ou de tração/compressão. Exporta imagem PNG.
@@ -19,7 +20,7 @@ npm run build:single # um único index.html (pasta dist-single/), abre direto no
 ```
 
 ## Testes
-`npm test` monta todos os modelos de treliça com várias combinações de camadas e verifica, palito por palito, que nenhum palito atravessa outro no modelo 3D (360 combinações).
+`npm test` monta todos os modelos de treliça com várias combinações de camadas e verifica, palito por palito, que nenhum palito atravessa outro no modelo 3D (420 combinações, incluindo o modo sem cortes, onde também confere que nenhum palito foi cortado).
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).

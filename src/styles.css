@@ -125,3 +125,8 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
 @media (max-width: 1000px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto 70vh auto; grid-template-areas: 'topo' 'esq' 'centro' 'dir'; height: auto; }
 }
+
+.check.destaque { background: var(--destaque-claro); padding: 6px 8px; border-radius: 6px; font-weight: 600; }
+table.medidas { margin: 6px 0; }
+.editor2d .malha { fill: #cbd5e1; pointer-events: none; }
+.aviso-editor { font-size: 12px; color: #b91c1c; }

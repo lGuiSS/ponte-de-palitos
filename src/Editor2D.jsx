@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { GRUPOS, apoios, comprimento, grupoAutomatico, N_PARA_KGF } from './model.js';
+import { GRUPOS, apoios, comprimento, grupoAutomatico, N_PARA_KGF, modulo, pontoMalha, alturaTriangulo } from './model.js';
 
 const MODOS = [
   { id: 'mover', rotulo: 'Selecionar / mover', dica: 'Arraste os nós. Clique numa barra para editá-la.' },
@@ -20,12 +20,15 @@ export function corUso(r, alvo) {
   return `rgb(${c.join(',')})`;
 }
 
-export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores }) {
+export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores, semCortes, foraDoPalito = [] }) {
   const svgRef = useRef(null);
   const [modo, setModo] = useState('mover');
   const [arrasto, setArrasto] = useState(null);
   const [inicioBarra, setInicioBarra] = useState(null);
   const [cursor, setCursor] = useState(null);
+  const [aviso, setAviso] = useState('');
+  const a = modulo(projeto.palito);
+  const ruins = new Set(foraDoPalito.map((b) => b.id));
   const { nos, barras } = projeto;
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const grade = 5;
@@ -35,7 +38,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
   const minX = Math.min(0, ...xs);
   const maxX = Math.max(projeto.geometria.vao, ...xs);
   const minY = Math.min(0, ...ys);
-  const maxY = Math.max(projeto.geometria.altura, ...ys);
+  const maxY = semCortes ? Math.max(...ys, 0) + alturaTriangulo(a) : Math.max(projeto.geometria.altura, ...ys);
   const larg = maxX - minX;
   const marg = Math.max(40, larg * 0.08);
   const vb = { x: minX - marg, y: -(maxY + marg), w: larg + 2 * marg, h: maxY - minY + 3 * marg };
@@ -47,6 +50,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
     pt.x = ev.clientX;
     pt.y = ev.clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    if (semCortes) return pontoMalha(p.x, -p.y, a);
     return { x: Math.round(p.x / grade) * grade, y: Math.round(-p.y / grade) * grade };
   };
 
@@ -80,6 +84,12 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
       else if (inicioBarra !== no.id) {
         const a = inicioBarra;
         const existe = barras.some((b) => (b.a === a && b.b === no.id) || (b.b === a && b.a === no.id));
+        const L = comprimento(porId[a], no);
+        if (semCortes && Math.abs(L - modulo(projeto.palito)) > 0.5) {
+          setAviso(`Essa barra teria ${L.toFixed(0)} mm. Sem cortes, cada barra liga nós vizinhos da malha (${modulo(projeto.palito).toFixed(0)} mm).`);
+          return;
+        }
+        setAviso('');
         if (!existe)
           atualizar((pr) => {
             const ap = apoios(pr.nos);
@@ -124,9 +134,10 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
           </button>
         ))}
         <span className="dica">{MODOS.find((m) => m.id === modo).dica}</span>
+        {aviso && <span className="aviso-editor">{aviso}</span>}
         {cursor && (
           <span className="coord">
-            x {cursor.x} · y {cursor.y} mm
+            x {cursor.x.toFixed(0)} · y {cursor.y.toFixed(0)} mm
           </span>
         )}
       </div>
@@ -150,7 +161,8 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             <path d="M0,0 L10,5 L0,10 z" fill="#ea580c" />
           </marker>
         </defs>
-        <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grade)" />
+        <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill={semCortes ? '#fff' : 'url(#grade)'} />
+        {semCortes && pontosMalha(vb, a).map((p, i) => <circle key={i} cx={p.x} cy={-p.y} r={r(2.2)} className="malha" />)}
         {/* cota do vão */}
         {ap && (
           <g className="cota">
@@ -183,6 +195,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             <g key={b.id} onClick={(e) => clicarBarra(e, b)} className="barra">
               <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="transparent" strokeWidth={r(14)} />
               {sel && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#facc15" strokeWidth={r(12)} strokeLinecap="round" />}
+              {ruins.has(b.id) && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#ef4444" strokeWidth={r(10)} strokeOpacity={0.45} strokeLinecap="round" />}
               <line
                 x1={A.x}
                 y1={-A.y}
@@ -254,6 +267,18 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
       <Legenda colorir={colorir} />
     </div>
   );
+}
+
+function pontosMalha(vb, a) {
+  const h = alturaTriangulo(a);
+  const pts = [];
+  const rMax = Math.floor(-vb.y / h);
+  for (let r = 0; r <= rMax; r++) {
+    const i0 = Math.floor(vb.x / a - r / 2) - 1;
+    const i1 = Math.ceil((vb.x + vb.w) / a - r / 2) + 1;
+    for (let i = i0; i <= i1; i++) pts.push({ x: (i + r / 2) * a, y: r * h });
+  }
+  return pts;
 }
 
 function Legenda({ colorir }) {

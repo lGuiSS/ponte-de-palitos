@@ -17,15 +17,114 @@ export const TIPOS = {
 };
 
 export const PADRAO = {
-  geometria: { tipo: 'pratt', vao: 600, altura: 120, paineis: 6, largura: 80 },
+  geometria: { tipo: 'pratt', vao: 600, altura: 120, paineis: 6, largura: 80, andares: 1 },
   camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
-  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
+  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2, semCortes: true },
   palito: { comprimento: 114, largura: 10, espessura: 2, densidade: 0.6, deslocamento: 57 },
   material: { E: 8000, ft: 10, fc: 8 },
   carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
 };
 
 const arred = (v) => Math.round(v * 10) / 10;
+
+// ---------- modo "sem cortes": toda barra tem o comprimento de 1 palito ----------
+/** Distância entre nós para uma barra de 1 palito inteiro (pontas arredondadas centradas nos nós). */
+export const modulo = (palito) => palito.comprimento - palito.largura;
+export const alturaTriangulo = (a) => (a * Math.sqrt(3)) / 2;
+
+/** Ponto da malha triangular mais próximo de (x, y). */
+export function pontoMalha(x, y, a) {
+  const h = alturaTriangulo(a);
+  const r = Math.max(0, Math.round(y / h));
+  const i = Math.round(x / a - r / 2);
+  return { x: (i + r / 2) * a, y: r * h };
+}
+
+/**
+ * Treliça triangular (Warren) com todas as barras de 1 palito: `paineis` triângulos
+ * na base e `andares` fileiras de triângulos empilhadas (forma de trapézio).
+ */
+export function gerarTrelicaSemCorte(paineis, andares, palito, camadas) {
+  const a = modulo(palito);
+  const h = alturaTriangulo(a);
+  const n = Math.max(1, Math.round(paineis));
+  const R = Math.max(1, Math.min(Math.round(andares), n));
+  const nos = [];
+  const linhas = [];
+  for (let r = 0; r <= R; r++) {
+    const linha = [];
+    for (let i = 0; i <= n - r; i++) {
+      const no = { id: `n${nos.length}`, x: (i + r / 2) * a, y: r * h };
+      nos.push(no);
+      linha.push(no);
+    }
+    linhas.push(linha);
+  }
+  const barras = [];
+  const add = (p, q, grupo) => barras.push({ id: `b${barras.length}`, a: p.id, b: q.id, grupo, camadas: camadas[grupo] });
+  linhas.forEach((linha, r) => {
+    const grupoH = r === 0 ? 'banzo_inf' : r === R ? 'banzo_sup' : 'diagonal';
+    for (let i = 0; i < linha.length - 1; i++) add(linha[i], linha[i + 1], grupoH);
+    if (r < R) {
+      const cima = linhas[r + 1];
+      for (let i = 0; i < cima.length; i++) {
+        add(linha[i], cima[i], 'diagonal');
+        add(cima[i], linha[i + 1], 'diagonal');
+      }
+    }
+  });
+  return { nos, barras };
+}
+
+/** Barras cujo comprimento não é exatamente 1 palito (no modo sem cortes). */
+export function barrasForaDoPalito(projeto) {
+  if (!projeto.opcoes?.semCortes) return [];
+  const a = modulo(projeto.palito);
+  const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
+  return projeto.barras.filter((b) => porId[b.a] && porId[b.b] && Math.abs(comprimento(porId[b.a], porId[b.b]) - a) > 0.5);
+}
+
+/** Distância entre os planos das duas treliças. Sem cortes, a transversina é 1 palito inteiro. */
+export function larguraEfetiva(projeto) {
+  return secaoTransversal(projeto).W;
+}
+
+/**
+ * Largura entre as treliças e se a transversina cabe num palito inteiro.
+ * Se as treliças ficarem grossas demais (muitas camadas), não sobra espaço para a
+ * pista com transversinas de 1 palito; então a largura aumenta e a transversina
+ * precisa de emenda (avisamos o aluno).
+ */
+export function secaoTransversal(projeto) {
+  if (!projeto.opcoes?.semCortes) return { W: projeto.geometria.largura, inteira: false };
+  const { kMin, kMax } = atribuirCamadas(projeto.nos, projeto.barras);
+  const { comprimento: Ls, largura: b, espessura: t } = projeto.palito;
+  const W = Ls - b + 2 * kMin * t;
+  const minimo = 2 * kMax * t + b + 2; // espaço para ao menos uma fila de pista
+  if (W >= minimo) return { W, inteira: true };
+  return { W: minimo, inteira: false };
+}
+
+/** Nós onde vai o travamento superior: fora da base e sem barras subindo a partir deles. */
+export function nosTravamento(nos, barras, yBase) {
+  const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
+  const sobe = new Set();
+  for (const b of barras) {
+    const A = porId[b.a];
+    const B = porId[b.b];
+    if (!A || !B) continue;
+    if (B.y > A.y + 1e-6) sobe.add(A.id);
+    if (A.y > B.y + 1e-6) sobe.add(B.id);
+  }
+  return nos.filter((n) => n.y > yBase + 1e-6 && !sobe.has(n.id));
+}
+
+/** Gera a treliça conforme o modo do projeto. */
+export function gerarConforme(p) {
+  return p.opcoes?.semCortes
+    ? gerarTrelicaSemCorte(p.geometria.paineis, p.geometria.andares ?? 1, p.palito, p.camadas)
+    : gerarTrelica(p.geometria, p.camadas);
+}
 
 export function grupoAutomatico(a, b, yBase = 0) {
   const dx = Math.abs(a.x - b.x);
@@ -266,6 +365,7 @@ export function analisar(projeto) {
  * ponta no nó) ou retas (corte feito na emenda).
  */
 export function pecasFileira(total, Ls, desloc, j, minimo = 12) {
+  if (total <= Ls + 0.5) return [{ a: 0, e: total, rA: true, rE: true }]; // cabe num palito inteiro
   const o = (((j * desloc) % Ls) + Ls) % Ls;
   const cortes = [];
   let s = 0;
@@ -329,6 +429,26 @@ export function atribuirCamadas(nos, barras) {
   return { k, kMin, kMax };
 }
 
+/**
+ * Pista sem cortes: palitos inteiros no sentido do vão, apoiados de uma
+ * transversina à seguinte, em faixas alternadas para as pontas não se cruzarem.
+ */
+export function pistaSemCorte(nos, yBase, gap, b, folga) {
+  const base = nos.filter((n) => Math.abs(n.y - yBase) < 1e-6).sort((p, q) => p.x - q.x);
+  const passo = b + folga;
+  const m = Math.floor((gap + folga) / passo);
+  const out = [];
+  if (m < 1) return out;
+  for (let j = 0; j < base.length - 1; j++) {
+    for (let l = 0; l < m; l++) {
+      if (m > 1 && l % 2 !== j % 2) continue;
+      // com uma só faixa, os palitos de painéis vizinhos sobem uma espessura (alternados)
+      out.push({ x0: base[j].x, x1: base[j + 1].x, z: -((m - 1) / 2) * passo + l * passo, nivel: m > 1 ? 0 : j % 2 });
+    }
+  }
+  return out;
+}
+
 /** Lista de materiais para a ponte completa, contando os palitos do modelo 3D. */
 export function listaMateriais(projeto) {
   const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
@@ -353,21 +473,27 @@ export function listaMateriais(projeto) {
   for (const [g, v] of Object.entries(porGrupo)) linhas.push({ item: GRUPOS[g]?.nome || g, ...v });
   const ap = apoios(nos);
   const yBase = ap ? ap.yBase : 0;
-  const W = geometria.largura;
+  const { W, inteira } = secaoTransversal(projeto);
   const { kMin, kMax } = atribuirCamadas(nos, barras);
-  const compTrans = W + 2 * (-kMin * t) + 0; // vai da face externa de uma treliça à da outra
+  const compTrans = inteira ? Ls : W - 2 * kMin * t; // da face externa de uma treliça à da outra
   const porTrans = contar(compTrans, camadas.transversina);
   const nInf = nos.filter((n) => Math.abs(n.y - yBase) < 1e-6).length;
   linhas.push({ item: 'Transversinas inferiores', qtd: nInf, palitos: nInf * porTrans, comp: nInf * compTrans });
   if (opcoes.travamentoSuperior) {
-    const nSup = nos.filter((n) => n.y > yBase + 1e-6).length;
+    const nSup = nosTravamento(nos, barras, yBase).length;
     linhas.push({ item: 'Travamento superior', qtd: nSup, palitos: nSup * porTrans, comp: nSup * compTrans });
   }
   if (opcoes.tabuleiro && ap) {
-    const vao = porId[ap.movel].x - porId[ap.fixo].x;
-    const qtd = Math.floor(vao / (b + opcoes.folgaTabuleiro));
-    const compPista = Math.max(0, W - 2 * kMax * t - 1);
-    linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd * contar(compPista, 1), comp: qtd * compPista });
+    const gap = W - 2 * kMax * t - 1;
+    if (opcoes.semCortes) {
+      const pistas = pistaSemCorte(nos, yBase, gap, b, opcoes.folgaTabuleiro);
+      linhas.push({ item: 'Tabuleiro (pista)', qtd: pistas.length, palitos: pistas.length, comp: pistas.length * Ls });
+    } else {
+      const vao = porId[ap.movel].x - porId[ap.fixo].x;
+      const qtd = Math.floor(vao / (b + opcoes.folgaTabuleiro));
+      const compPista = Math.max(0, gap);
+      linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd * contar(compPista, 1), comp: qtd * compPista });
+    }
   }
   const total = linhas.reduce((s, l) => s + l.palitos, 0);
   const volPalito = (Ls * b * t) / 1000; // cm³
@@ -377,7 +503,8 @@ export function listaMateriais(projeto) {
 
 export function projetoInicial() {
   const base = structuredClone(PADRAO);
-  const { nos, barras } = gerarTrelica(base.geometria, base.camadas);
+  base.geometria.paineis = 5;
+  const { nos, barras } = gerarConforme(base);
   return { nome: 'Minha ponte', ...base, nos, barras };
 }
 

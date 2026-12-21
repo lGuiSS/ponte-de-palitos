@@ -6,7 +6,7 @@
 // - transversinas passam por baixo do banzo inferior, o travamento por cima do
 //   banzo superior e a pista apoia sobre as transversinas.
 import * as THREE from 'three';
-import { apoios, atribuirCamadas, pecasFileira } from './model.js';
+import { apoios, atribuirCamadas, nosTravamento, pecasFileira, pistaSemCorte, secaoTransversal } from './model.js';
 
 const FOLGA_Z = 0.02; // mm entre camadas (só para não haver faces coincidentes)
 
@@ -56,7 +56,8 @@ export function montarPalitos(projeto, analise, modoCor) {
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
   const { comprimento: Ls, largura: b, espessura: t } = palito;
   const desl = palito.deslocamento ?? Ls / 2;
-  const W = geometria.largura;
+  const { W, inteira } = secaoTransversal(projeto);
+  const semCortes = !!opcoes.semCortes;
   const xs = nos.map((n) => n.x);
   const xc = (Math.min(...xs) + Math.max(...xs)) / 2;
   const pecas = [];
@@ -145,41 +146,56 @@ export function montarPalitos(projeto, analise, modoCor) {
   const X = new THREE.Vector3(1, 0, 0);
   const Y = new THREE.Vector3(0, 1, 0);
   const zExt = W / 2 - kMin * t; // face externa
+  const zTrans = inteira ? Ls / 2 : zExt; // sem cortes: transversina = 1 palito inteiro
   const zInt = W / 2 - kMax * t; // face interna
   const topos = [];
+  const travados = new Set(opcoes.travamentoSuperior ? nosTravamento(nos, validas, yBase).map((n) => n.id) : []);
   for (const n of nos) {
     const naBase = Math.abs(n.y - yBase) < 1e-6;
-    if (!naBase && !opcoes.travamentoSuperior) continue;
+    if (!naBase && !travados.has(n.id)) continue;
     const { mx, mn } = extremos(n);
     const y0 = naBase ? mn - Tt - 0.02 : mx + 0.02;
     if (naBase) topos.push(mn - 0.02);
     const camadasY = [];
     for (let j = 0; j < nt; j++) camadasY.push(y0 + j * t);
     const ini = pecas.length;
-    fileira(new THREE.Vector3(n.x - xc, 0, -zExt), new THREE.Vector3(n.x - xc, 0, zExt), X, Y, camadasY, corTrans, `trans:${n.id}`, 'xz');
+    fileira(new THREE.Vector3(n.x - xc, 0, -zTrans), new THREE.Vector3(n.x - xc, 0, zTrans), X, Y, camadasY, corTrans, `trans:${n.id}`, 'xz');
     for (let i = ini; i < pecas.length; i++) {
       const pc = pecas[i];
       const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
       pc.faixa = [ymin, ymin + t - FOLGA_Z];
     }
   }
+  const fixarFaixaY = (ini) => {
+    for (let i = ini; i < pecas.length; i++) {
+      const pc = pecas[i];
+      const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
+      pc.faixa = [ymin, ymin + t - FOLGA_Z];
+    }
+  };
   if (opcoes.tabuleiro && ap && topos.length && zInt > 3) {
-    const x0 = porId[ap.fixo].x;
-    const x1 = porId[ap.movel].x;
-    const passo = b + opcoes.folgaTabuleiro;
-    const yT = Math.max(...topos) + 0.02;
-    const e = zInt - 0.5;
-    for (let x = x0 + b / 2; x <= x1 - b / 2 + 1e-6; x += passo) {
-      const ini = pecas.length;
-      fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, [yT], corTrans, 'pista', 'xz');
-      for (let i = ini; i < pecas.length; i++) {
-        const pc = pecas[i];
-        const ymin = pc.pos.y - t / 2 + FOLGA_Z / 2;
-        pc.faixa = [ymin, ymin + t - FOLGA_Z];
+    const yT = Math.max(...topos) + 0.02; // apoia sobre as transversinas
+    if (semCortes) {
+      // palitos inteiros no sentido do vão, de uma transversina à outra
+      const Zneg = new THREE.Vector3(0, 0, -1);
+      for (const f of pistaSemCorte(nos, yBase, 2 * zInt - 1, b, opcoes.folgaTabuleiro)) {
+        const ini = pecas.length;
+        fileira(new THREE.Vector3(f.x0 - xc - b / 2, 0, f.z), new THREE.Vector3(f.x1 - xc + b / 2, 0, f.z), Zneg, Y, [yT + f.nivel * t], corTrans, 'pista', 'xz');
+        fixarFaixaY(ini);
+      }
+    } else {
+      const x0 = porId[ap.fixo].x;
+      const x1 = porId[ap.movel].x;
+      const passo = b + opcoes.folgaTabuleiro;
+      const e = zInt - 0.5;
+      for (let x = x0 + b / 2; x <= x1 - b / 2 + 1e-6; x += passo) {
+        const ini = pecas.length;
+        fileira(new THREE.Vector3(x - xc, 0, -e), new THREE.Vector3(x - xc, 0, e), X, Y, [yT], corTrans, 'pista', 'xz');
+        fixarFaixaY(ini);
       }
     }
   }
-  return { pecas, xc, yBase, zExt };
+  return { pecas, xc, yBase, zExt: Math.max(zExt, zTrans), W };
 }
 
 // ---------- geometria 2D ----------
