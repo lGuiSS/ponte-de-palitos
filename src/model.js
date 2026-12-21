@@ -1,0 +1,306 @@
+// Modelo da ponte: geração de treliças, análise estrutural e lista de materiais.
+// Unidades internas: comprimento em mm, força em N, tensão/módulo em MPa (N/mm²).
+
+export const GRUPOS = {
+  banzo_inf: { nome: 'Banzo inferior', cor: '#c0392b' },
+  banzo_sup: { nome: 'Banzo superior', cor: '#2471a3' },
+  diagonal: { nome: 'Diagonal', cor: '#7d3c98' },
+  montante: { nome: 'Montante', cor: '#1e8449' },
+};
+
+export const TIPOS = {
+  pratt: 'Pratt',
+  howe: 'Howe',
+  warren: 'Warren',
+  warren_m: 'Warren com montantes',
+  arco: 'Arco (banzo superior curvo)',
+};
+
+export const PADRAO = {
+  geometria: { tipo: 'pratt', vao: 600, altura: 120, paineis: 6, largura: 80 },
+  camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
+  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
+  palito: { comprimento: 114, largura: 10, espessura: 2, densidade: 0.6 },
+  material: { E: 8000, ft: 10, fc: 8 },
+  carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
+};
+
+const arred = (v) => Math.round(v * 10) / 10;
+
+export function grupoAutomatico(a, b, yBase = 0) {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  if (dy < 1e-6 && Math.abs(a.y - yBase) < 1e-6) return 'banzo_inf';
+  if (dx < 1e-6) return 'montante';
+  if (dy < 0.15 * dx) return 'banzo_sup';
+  return 'diagonal';
+}
+
+/** Gera nós e barras de UMA treliça lateral a partir dos parâmetros. */
+export function gerarTrelica(geo, camadas) {
+  const { tipo, vao: L, altura: H } = geo;
+  let n = Math.max(2, Math.round(geo.paineis));
+  const nos = [];
+  const barras = [];
+  let idNo = 0;
+  const addNo = (x, y) => {
+    const no = { id: `n${idNo++}`, x: arred(x), y: arred(y) };
+    nos.push(no);
+    return no;
+  };
+  const addBarra = (a, b, grupo) => {
+    barras.push({ id: `b${barras.length}`, a: a.id, b: b.id, grupo, camadas: camadas[grupo] });
+  };
+  const p = L / n;
+  const inf = [];
+  for (let i = 0; i <= n; i++) inf.push(addNo(i * p, 0));
+  for (let i = 0; i < n; i++) addBarra(inf[i], inf[i + 1], 'banzo_inf');
+
+  if (tipo === 'warren' || tipo === 'warren_m') {
+    const sup = [];
+    for (let i = 0; i < n; i++) sup.push(addNo((i + 0.5) * p, H));
+    for (let i = 0; i < n - 1; i++) addBarra(sup[i], sup[i + 1], 'banzo_sup');
+    for (let i = 0; i < n; i++) {
+      addBarra(inf[i], sup[i], 'diagonal');
+      addBarra(sup[i], inf[i + 1], 'diagonal');
+    }
+    if (tipo === 'warren_m') {
+      // montantes ligando o banzo superior a nós intermediários do banzo inferior
+      // (dividimos cada painel inferior ao meio)
+      const novas = [];
+      for (let i = 0; i < n; i++) {
+        const m = addNo((i + 0.5) * p, 0);
+        novas.push(m);
+        addBarra(m, sup[i], 'montante');
+      }
+      // refaz o banzo inferior passando pelos nós intermediários
+      for (let k = barras.length - 1; k >= 0; k--) if (barras[k].grupo === 'banzo_inf') barras.splice(k, 1);
+      const todos = [...inf, ...novas].sort((a, b) => a.x - b.x);
+      for (let i = 0; i < todos.length - 1; i++) addBarra(todos[i], todos[i + 1], 'banzo_inf');
+    }
+  } else {
+    if (n % 2 === 1) n += 0; // painéis ímpares funcionam; o painel central fica com X simples
+    const alturaEm = (x) => (tipo === 'arco' ? Math.max(H * 0.35, (4 * H * x * (L - x)) / (L * L)) : H);
+    const sup = [null];
+    for (let i = 1; i < n; i++) sup.push(addNo(i * p, alturaEm(i * p)));
+    for (let i = 1; i < n - 1; i++) addBarra(sup[i], sup[i + 1], 'banzo_sup');
+    addBarra(inf[0], sup[1], 'banzo_sup'); // pernas de extremidade
+    addBarra(sup[n - 1], inf[n], 'banzo_sup');
+    for (let i = 1; i < n; i++) addBarra(inf[i], sup[i], 'montante');
+    const meio = n / 2;
+    for (let i = 1; i < n - 1; i++) {
+      // painel entre i e i+1
+      const esquerda = i + 1 <= meio;
+      const direita = i >= meio;
+      const pratt = tipo !== 'howe';
+      if (esquerda) addBarra(pratt ? sup[i] : inf[i], pratt ? inf[i + 1] : sup[i + 1], 'diagonal');
+      else if (direita) addBarra(pratt ? inf[i] : sup[i], pratt ? sup[i + 1] : inf[i + 1], 'diagonal');
+      else addBarra(sup[i], inf[i + 1], 'diagonal'); // painel central de n ímpar
+    }
+  }
+  barras.forEach((b, i) => (b.id = `b${i}`));
+  return { nos, barras };
+}
+
+export function comprimento(a, b) {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export function secao(barra, palito) {
+  const b = palito.largura; // no plano da treliça
+  const t = palito.espessura * barra.camadas; // fora do plano (palitos colados lado a lado)
+  const A = b * t;
+  const I = Math.min((t * b ** 3) / 12, (b * t ** 3) / 12);
+  return { A, I, b, t };
+}
+
+/** Apoios: nó mais à esquerda e mais à direita na cota mais baixa. */
+export function apoios(nos) {
+  if (nos.length < 2) return null;
+  const yMin = Math.min(...nos.map((n) => n.y));
+  const base = nos.filter((n) => Math.abs(n.y - yMin) < 1e-6).sort((a, b) => a.x - b.x);
+  if (base.length < 2) return null;
+  return { fixo: base[0].id, movel: base[base.length - 1].id, yBase: yMin };
+}
+
+/** Cargas nodais em UMA treliça (a carga total é dividida entre as duas treliças laterais). */
+export function cargasNodais(nos, carga) {
+  const ap = apoios(nos);
+  if (!ap) return {};
+  const P = carga.total / 2;
+  const base = nos.filter((n) => Math.abs(n.y - ap.yBase) < 1e-6).sort((a, b) => a.x - b.x);
+  const out = {};
+  if (carga.modo === 'centro') {
+    const xm = (base[0].x + base[base.length - 1].x) / 2;
+    let melhor = base[0];
+    for (const n of base) if (Math.abs(n.x - xm) < Math.abs(melhor.x - xm)) melhor = n;
+    out[melhor.id] = P;
+  } else {
+    const Ltot = base[base.length - 1].x - base[0].x;
+    base.forEach((n, i) => {
+      const esq = i > 0 ? (n.x - base[i - 1].x) / 2 : 0;
+      const dir = i < base.length - 1 ? (base[i + 1].x - n.x) / 2 : 0;
+      out[n.id] = (P * (esq + dir)) / (Ltot || 1);
+    });
+  }
+  return out;
+}
+
+function resolverSistema(K, F) {
+  const n = F.length;
+  const A = K.map((linha, i) => [...linha, F[i]]);
+  let maxDiag = 0;
+  for (let i = 0; i < n; i++) maxDiag = Math.max(maxDiag, Math.abs(K[i][i]));
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    if (Math.abs(A[piv][c]) < maxDiag * 1e-9) return null;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r][c] / A[c][c];
+      if (f === 0) continue;
+      for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = A[i][n];
+    for (let k = i + 1; k < n; k++) s -= A[i][k] * x[k];
+    x[i] = s / A[i][i];
+  }
+  return x;
+}
+
+/** Análise linear de treliça plana pelo método da rigidez. */
+export function analisar(projeto) {
+  const { nos, barras, palito, material, carga } = projeto;
+  const res = { ok: false, msg: '', esforcos: {}, deslocamentos: {}, reacoes: {}, barras: {} };
+  const ap = apoios(nos);
+  if (!ap) return { ...res, msg: 'Defina pelo menos dois nós na base para os apoios.' };
+  const idx = Object.fromEntries(nos.map((n, i) => [n.id, i]));
+  const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
+  const ndof = nos.length * 2;
+  const grauLib = 2 * nos.length - 3;
+  if (barras.length < grauLib)
+    return {
+      ...res,
+      msg: `Estrutura instável: tem ${barras.length} barras, mas precisa de pelo menos ${grauLib} (2·nós − 3). Adicione barras para formar triângulos.`,
+    };
+  const K = Array.from({ length: ndof }, () => new Array(ndof).fill(0));
+  const info = [];
+  for (const b of barras) {
+    const A = porId[b.a];
+    const B = porId[b.b];
+    if (!A || !B) continue;
+    const L = comprimento(A, B);
+    if (L < 1e-6) continue;
+    const c = (B.x - A.x) / L;
+    const s = (B.y - A.y) / L;
+    const { A: area } = secao(b, palito);
+    const k = (material.E * area) / L;
+    const dofs = [2 * idx[b.a], 2 * idx[b.a] + 1, 2 * idx[b.b], 2 * idx[b.b] + 1];
+    const v = [-c, -s, c, s];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) K[dofs[i]][dofs[j]] += k * v[i] * v[j];
+    info.push({ b, L, v, dofs, k });
+  }
+  const F = new Array(ndof).fill(0);
+  const cargas = cargasNodais(nos, carga);
+  for (const [id, P] of Object.entries(cargas)) F[2 * idx[id] + 1] -= P;
+  const presos = new Set([2 * idx[ap.fixo], 2 * idx[ap.fixo] + 1, 2 * idx[ap.movel] + 1]);
+  const livres = [...Array(ndof).keys()].filter((d) => !presos.has(d));
+  const Kr = livres.map((i) => livres.map((j) => K[i][j]));
+  const Fr = livres.map((i) => F[i]);
+  const ur = resolverSistema(Kr, Fr);
+  if (!ur)
+    return {
+      ...res,
+      msg: 'Estrutura instável (mecanismo): algum trecho pode se mover sem deformar as barras. Verifique se tudo está triangulado e se não há nós soltos.',
+    };
+  const u = new Array(ndof).fill(0);
+  livres.forEach((d, i) => (u[d] = ur[i]));
+  let maxUso = 0;
+  let critica = null;
+  for (const { b, L, v, dofs, k } of info) {
+    let along = 0;
+    for (let i = 0; i < 4; i++) along += v[i] * u[dofs[i]];
+    const N = k * along; // + tração, − compressão
+    const { A, I } = secao(b, palito);
+    const capT = material.ft * A;
+    const capEuler = (Math.PI ** 2 * material.E * I) / (L * L);
+    const capC = Math.min(material.fc * A, capEuler);
+    const tracao = N >= 0;
+    const capacidade = tracao ? capT : capC;
+    const uso = Math.abs(N) / capacidade;
+    const modo = tracao ? 'tração' : capEuler < material.fc * A ? 'flambagem' : 'esmagamento';
+    res.barras[b.id] = { N, L, A, I, capacidade, uso, modo, tracao };
+    if (uso > maxUso) {
+      maxUso = uso;
+      critica = b.id;
+    }
+  }
+  for (const n of nos) res.deslocamentos[n.id] = { x: u[2 * idx[n.id]], y: u[2 * idx[n.id] + 1] };
+  // reações por equilíbrio global
+  const totalP = Object.values(cargas).reduce((a, b) => a + b, 0);
+  const xa = porId[ap.fixo].x;
+  const xb = porId[ap.movel].x;
+  const momento = Object.entries(cargas).reduce((s, [id, P]) => s + P * (porId[id].x - xa), 0);
+  const Rb = momento / (xb - xa);
+  res.reacoes = { [ap.fixo]: totalP - Rb, [ap.movel]: Rb };
+  const flecha = Math.max(0, ...Object.values(res.deslocamentos).map((d) => -d.y));
+  return {
+    ...res,
+    ok: true,
+    maxUso,
+    critica,
+    flecha,
+    cargaRuptura: maxUso > 0 ? carga.total / maxUso : Infinity,
+    cargas,
+    apoios: ap,
+  };
+}
+
+/** Lista de materiais para a ponte completa (duas treliças + transversinas + tabuleiro). */
+export function listaMateriais(projeto) {
+  const { nos, barras, palito, geometria, camadas, opcoes } = projeto;
+  const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
+  const Ls = palito.comprimento;
+  const linhas = [];
+  const porGrupo = {};
+  for (const b of barras) {
+    const L = comprimento(porId[b.a], porId[b.b]);
+    const n = Math.ceil(L / Ls - 1e-9) * b.camadas * 2; // ×2 treliças
+    porGrupo[b.grupo] = porGrupo[b.grupo] || { qtd: 0, palitos: 0, comp: 0 };
+    porGrupo[b.grupo].qtd += 2;
+    porGrupo[b.grupo].palitos += n;
+    porGrupo[b.grupo].comp += 2 * L;
+  }
+  for (const [g, v] of Object.entries(porGrupo)) linhas.push({ item: GRUPOS[g]?.nome || g, ...v });
+  const ap = apoios(nos);
+  const yBase = ap ? ap.yBase : 0;
+  const W = geometria.largura;
+  const porTrans = Math.ceil(W / Ls - 1e-9) * camadas.transversina;
+  const nInf = nos.filter((n) => Math.abs(n.y - yBase) < 1e-6).length;
+  linhas.push({ item: 'Transversinas inferiores', qtd: nInf, palitos: nInf * porTrans, comp: nInf * W });
+  if (opcoes.travamentoSuperior) {
+    const nSup = nos.filter((n) => n.y > yBase + 1e-6).length;
+    linhas.push({ item: 'Travamento superior', qtd: nSup, palitos: nSup * porTrans, comp: nSup * W });
+  }
+  if (opcoes.tabuleiro && ap) {
+    const comp = porId[ap.movel].x - porId[ap.fixo].x;
+    const qtd = Math.floor(comp / (palito.largura + opcoes.folgaTabuleiro));
+    const cada = Math.ceil(W / Ls - 1e-9);
+    linhas.push({ item: 'Tabuleiro (pista)', qtd, palitos: qtd * cada, comp: qtd * W });
+  }
+  const total = linhas.reduce((s, l) => s + l.palitos, 0);
+  const volPalito = (palito.comprimento * palito.largura * palito.espessura) / 1000; // cm³
+  const massa = total * volPalito * palito.densidade * 1.1; // +10% de cola
+  return { linhas, total, massa, volPalito };
+}
+
+export function projetoInicial() {
+  const base = structuredClone(PADRAO);
+  const { nos, barras } = gerarTrelica(base.geometria, base.camadas);
+  return { nome: 'Minha ponte', ...base, nos, barras };
+}
+
+export const N_PARA_KGF = 1 / 9.80665;
