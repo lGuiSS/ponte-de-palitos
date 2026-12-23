@@ -1,3 +1,4 @@
+@font-face { font-family:"Manrope"; font-style:normal; font-weight:200 800; font-display:swap; src:url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2"); }
 :root {
   --fundo: #f5f6f8;
   --painel: #ffffff;
@@ -6,7 +7,7 @@
   --suave: #6b7280;
   --destaque: #b45309;
   --destaque-claro: #fef3c7;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: "Manrope",system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--texto);
   background: var(--fundo);
 }
@@ -77,7 +78,7 @@ main { grid-area: centro; display: flex; flex-direction: column; gap: 8px; paddi
 .barra-ferramentas { display: flex; gap: 6px; align-items: center; padding: 6px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--borda); }
 .barra-ferramentas .dica { font-size: 12px; color: var(--suave); }
 .barra-ferramentas .coord { margin-left: auto; font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
-.editor2d svg { flex: 1; min-height: 0; width: 100%; user-select: none; }
+.editor2d .prancheta > svg:not(.lucide) { flex: 1; min-height: 0; width: 100%; user-select: none; }
 .editor2d svg.modo-no { cursor: crosshair; }
 .editor2d .no { fill: #fff; stroke: #111827; cursor: pointer; }
 .editor2d .no.inicio { fill: #facc15; }
@@ -117,10 +118,6 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
   .relatorio table { border-collapse: collapse; width: 100%; margin-bottom: 12pt; }
   .relatorio td, .relatorio th { border: 1px solid #ccc; padding: 3px 6px; text-align: left; }
 }
-@media (max-width: 1000px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto auto 70vh auto; grid-template-areas: 'topo' 'esq' 'centro' 'dir'; height: auto; }
-}
-
 .editor2d .no.livre { stroke: #8494a7; fill: #eef2f7; }
 .editor2d .no.vizinho { stroke: #047857; fill: #6ee7b7; stroke-width: 2; }
 .editor2d .no:hover { stroke: #b45309; fill: #fde68a; }
@@ -148,18 +145,18 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
 .molde .ativo { width:100%; padding:10px; }
 .previa-molde { max-height:32vh; width:100%; border:1px solid var(--borda); margin-top:8px; }
 .folhas-molde { display:none; }
-@page gabarito { size: A4 landscape; margin:10mm; }
+@page gabarito { size: A4 landscape; margin:7mm; }
 @media print {
   :root, body { background:white; }
   .molde, .molde::backdrop { display:none !important; }
   .folhas-molde { display:block; page:gabarito; color:black; }
-  .folha { page:gabarito; width:270mm; height:186mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
+  .folha { page:gabarito; width:281mm; height:194mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
   .folha + .folha { break-before:page; }
   .folha svg { display:block; overflow:hidden; }
-  .cabecalho-molde { height:12mm; gap:5mm; }
+  .cabecalho-molde { height:11mm; gap:5mm; }
   .cabecalho-molde b { max-width:165mm; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .folha p { margin:1mm 0 3mm; }
-  .folha table { border-collapse:collapse; width:100%; text-align:left; }
+  .folha p { margin:1mm 0 2mm; }
+  .folha table { line-height:1.2; border-collapse:collapse; width:100%; text-align:left; }
   .folha td,.folha th { border-bottom:0.2mm solid #aaa; padding:0.5mm; }
 }
 

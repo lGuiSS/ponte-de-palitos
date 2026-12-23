@@ -27,7 +27,12 @@ O app centraliza um palito inteiro quando a sobra por ponta está entre o mínim
 Na seção 5, informe o vão entre apoios, o acréscimo de massa e a variação de flecha no meio do vão, no trecho elástico. Meça a largura e a espessura do palito deitado. O E aparente pode ser aplicado ao projeto. A resistência à flexão, calculada apenas com dados de ruptura, não substitui as resistências à tração e à compressão. [Método de carga central do Canadian Wood Council](https://cwc.ca/wp-content/uploads/2025/08/Lab-1-Flexural-Timber_FINAL.pdf#page=10).
 
 ## Molde e guia de cortes
-Use **Imprimir molde** após inserir a primeira barra. Selecione eixos, projeção tracejada dos palitos por camada ou lista de cortes. O molde lateral é dividido em folhas A4 na horizontal com 10 mm comuns. Imprima a 100%, meça a régua de 50 mm e alinhe as cruzes de folhas vizinhas. Use o mesmo molde para as duas laterais.
+Use **Imprimir molde** após inserir a primeira barra. Selecione eixos, projeção tracejada dos palitos por camada ou lista de cortes. O molde lateral é dividido em folhas A4 na horizontal com 7 mm em comum. As divisões passam pelos nós. Quando isso é impossível, o aplicativo solicita autorização para dividir fora deles. Imprima a 100%, meça a régua de 50 mm e alinhe as cruzes de folhas vizinhas. Use o mesmo molde para as duas laterais.
+
+Ative **Ordem de montagem** para conferir os números das peças no molde e na lista de cortes. Repita a sequência na segunda lateral e espelhe uma delas. A lista de cortes ocupa folhas separadas no final da impressão.
+
+## Projetos de 540 mm
+A pasta [Exemplos-540](Exemplos-540) contém cinco projetos com seus moldes em PDF. Baixe um arquivo `.ponte.json` e use **Abrir** no aplicativo. Para trabalhar com palitos inteiros, experimente a [Warren de 6 painéis](Exemplos-540/Warren-75-85.pdf). Para praticar uma só medida de corte, use a [Pratt de 9 painéis](Exemplos-540/Pratt-60-80.pdf).
 
 O guia considera a ponte completa. As linhas verticais marcam cortes a 90°. Para preservar uma ponta arredondada, meça a partir da extremidade original. Para duas pontas retas, faça o primeiro corte e meça o comprimento final a partir da face cortada. O guia sinaliza quando o desenho da peça está reduzido.
 
@@ -40,7 +45,7 @@ npm run build:single # um único index.html (pasta dist-single/), abre direto no
 ```
 
 ## Testes
-`npm test` verifica 128 configurações livres e 20 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais.
+`npm test` verifica 128 configurações livres e 20 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a paginação em 840 configurações e os números de montagem em 50 configurações.
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).

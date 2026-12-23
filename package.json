@@ -8,11 +8,13 @@
     "build": "vite build",
     "build:single": "vite build --mode single",
     "preview": "vite preview",
-    "test": "node tests/portico.test.mjs && node tests/sobreposicao.test.mjs"
+    "test": "node tests/portico.test.mjs && node tests/sobreposicao.test.mjs && node tests/paginacao.test.mjs && node tests/ordem.test.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
     "@react-three/drei": "^10.7.0",
     "@react-three/fiber": "^9.4.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "three": "^0.180.0"

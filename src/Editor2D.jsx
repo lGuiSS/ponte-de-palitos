@@ -1,8 +1,9 @@
+import {MousePointer2, Eraser, Plus, Magnet, Ruler} from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { GRUPOS, apoios, planoBarra, alertasNos, encaixes, pontaLivre, comprimento, grupoAutomatico, N_PARA_KGF, passoNos } from './model.js';
 
 const MODOS = [
-  { id: 'barra', rotulo: '+ Barra', dica: 'Escolha um nó para começar.' },
+  { id: 'barra', rotulo: 'Barra', dica: 'Escolha um nó para começar.' },
   { id: 'selecionar', rotulo: 'Selecionar', dica: 'Clique numa barra para editá-la.' },
   { id: 'apagar', rotulo: 'Apagar', dica: 'Clique num nó ou numa barra para apagar.' },
 ];
@@ -130,22 +131,25 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
               setModo(m.id);
               soltar();
             }}
-            title={m.dica}
+            aria-pressed={modo===m.id} title={m.dica}
           >
-            {m.rotulo}
+            {m.id==='barra'?<Plus/>:m.id==='selecionar'?<MousePointer2/>:<Eraser/>}{m.rotulo}
           </button>
         ))}
         {projeto.automatico ? <span className="dica">Clique em uma barra para ver os cortes. Faixas verdes indicam a sobreposição na primeira camada.</span> : origem ? <button onClick={soltar}>Soltar (Esc)</button> :
-          <span className="dica">{MODOS.find(m => m.id===modo).dica}</span>}
+          <span className="dica">{modo==='barra' ? '' : MODOS.find(m => m.id===modo).dica}</span>}
       </div>
       {modo === 'barra' && <div className="barra-ferramentas angulo">
-        <label><input type="checkbox" checked={ajuda} onChange={e=>setAjuda(e.target.checked)} /> Encaixes</label>
+        <label><Magnet/><input type="checkbox" checked={ajuda} onChange={e=>setAjuda(e.target.checked)} /> Encaixes</label>
         <form onSubmit={e => {e.preventDefault(); if (origem && graus !== '') fixar(pontaLivre(origem,Number(graus),L));}}>
-          <input aria-label="Ângulo em graus" type="number" step="any" min="-360" max="360" required value={graus} onChange={e=>setGraus(e.target.value)} /> °
+          <label htmlFor="graus">Ângulo</label><input id="graus" aria-label="Ângulo em graus" type="number" step="any" min="-360" max="360" required value={graus} onChange={e=>setGraus(e.target.value)} /> °
           <button disabled={!origem}>Adicionar</button>
         </form>
         <span className="dica">{L} mm entre nós · {previa && origem ? (Math.atan2(previa.y-origem.y,previa.x-origem.x)*180/Math.PI).toFixed(1)+'°' : '0° → · 90° ↑'}</span>
       </div>}
+      <div className="prancheta">
+        <span className="elevacao"><Ruler/>Elevação lateral</span>
+        {modo==='barra' && !origem && !barras.length && <div className="instrucao">Escolha o primeiro nó<small>Clique em um ponto da base para começar.</small></div>}
       <svg
         ref={svg}
         onPointerMove={e => { if (origem) setPrevia(projetar(e)); }}
@@ -156,14 +160,12 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
         className={`modo-${modo}`}
       >
         <defs>
-          <pattern id="grade" width={20} height={20} patternUnits="userSpaceOnUse" x={0} y={0}>
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e5e7eb" strokeWidth={r(0.8)} />
-          </pattern>
           <marker id="seta" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto">
             <path d="M0,0 L10,5 L0,10 z" fill="#ea580c" />
           </marker>
         </defs>
-        <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grade)" />
+        {!barras.length && <line x1="0" y1="0" x2={projeto.geometria.vao} y2="0" stroke="#b99474" strokeWidth={r(1.5)} strokeDasharray={r(6)}/>}
+        {!barras.length && modo==='barra' && !origem && nos.map(n=><circle key={n.id} cx={n.x} cy={-n.y} r={r(17)} fill="#f7b44c" opacity=".24" pointerEvents="none"/>)}
         {/* cota do vão */}
         {ap && (
           <g className="cota">
@@ -176,8 +178,8 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
                   <line x1={a.x} y1={y} x2={b.x} y2={y} stroke="#6b7280" strokeWidth={r(1)} />
                   <line x1={a.x} y1={y - r(6)} x2={a.x} y2={y + r(6)} stroke="#6b7280" strokeWidth={r(1)} />
                   <line x1={b.x} y1={y - r(6)} x2={b.x} y2={y + r(6)} stroke="#6b7280" strokeWidth={r(1)} />
-                  <text x={(a.x + b.x) / 2} y={y - r(5)} fontSize={r(13)} textAnchor="middle" fill="#374151">
-                    vão = {(b.x - a.x).toFixed(0)} mm
+                  <text x={(a.x + b.x) / 2} y={y - r(5)} fontSize={r(16)} fontWeight="700" textAnchor="middle" fill="#374151">
+                    Vão · {(b.x - a.x).toFixed(0)} mm
                   </text>
                 </>
               );
@@ -194,7 +196,8 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
           const critica = analise?.critica === b.id;
           const plano = projeto.automatico && planoBarra(comprimento(A,B),projeto.palito,b.camadas);
           return (
-            <g key={b.id} onClick={(e) => clicarBarra(e, b)} className="barra">
+            <g key={b.id} onClick={(e) => clicarBarra(e, b)} className="barra" role={modo==='barra'?undefined:'button'} tabIndex={modo==='barra'?undefined:0}
+               aria-label={`Barra ${b.id} · ${GRUPOS[b.grupo].nome}`} onKeyDown={e=>{if(modo!=='barra' && (e.key==='Enter'||e.key===' ')){e.preventDefault();clicarBarra(e,b);}}}>
               <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="transparent" strokeWidth={r(14)} />
               {sel && <line x1={A.x} y1={-A.y} x2={B.x} y2={-B.y} stroke="#93c5fd" strokeWidth={r(12)} strokeLinecap="round" />}
               <line
@@ -258,6 +261,9 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             <circle cx={previa.x} cy={-previa.y} r={r(5)} fill="#fbbf24" />
           </g>}
         </g>}
+        {modo==='barra' && pontos.map(n=><circle key={'alvo'+n.id} cx={n.x} cy={-n.y} r={Math.min(L*.25,r(23))}
+          fill="transparent" stroke="transparent" strokeWidth={8} vectorEffect="non-scaling-stroke" style={{cursor:'pointer'}}
+          onClick={e=>clicarNo(e,n)}/>)}
         {pontos.map((n) => (
           <circle
             key={n.id}
@@ -265,11 +271,14 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             cy={-n.y}
             r={r(inicioBarra === n.id ? 11 : 8)}
             className={`no ${avisos.has(n.id) ? 'pouca-cola' : ''} ${inicioBarra === n.id ? 'inicio' : vizinho(n) ? 'vizinho' : ''}`}
+            role={modo==="selecionar"?undefined:"button"} tabIndex={modo==="selecionar"?undefined:0} aria-label={`Nó ${n.id} · ${n.x.toFixed(1)}, ${n.y.toFixed(1)} mm`}
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault(); clicarNo(e,n);}}}
             onClick={(e) => clicarNo(e, n)}
             strokeWidth={r(1.5)}
           >{avisos.has(n.id) && <title>Pouca sobra para colagem · {avisos.get(n.id).toFixed(2)} mm</title>}</circle>
         ))}
       </svg>
+      </div>
       {avisos.size>0 && <div className="legenda"><span><i style={{background:'#ffda24'}} /> Amarelo · confira a colagem nas pontas</span></div>}
       <Legenda colorir={colorir} />
     </div>

@@ -1,3 +1,5 @@
+import {FilePlus2, FolderOpen, Save, Printer, ImageDown, Pencil, Box, DraftingCompass, Weight, Layers3, PackageOpen, ArrowRight, Plus, Minus, ScanLine, ChartNoAxesCombined, SlidersHorizontal, Menu, X} from 'lucide-react';
+import { CountUp, Palito, Marca } from './Oficina.jsx';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Molde from './Molde.jsx';
 import Diagrama, {diagramas,valor} from './Diagrama.jsx';
@@ -35,12 +37,12 @@ function Num({ rotulo, valor, onChange, min, max, passo = 1, unidade }) {
   );
 }
 
-function Contador({ valor, onChange, min = 1, max = 12 }) {
+function Contador({ nome, valor, onChange, min = 1, max = 12 }) {
   return (
     <span className="contador">
-      <button onClick={() => onChange(Math.max(min, valor - 1))}>−</button>
+      <button aria-label={'Diminuir '+nome} disabled={valor<=min} onClick={()=>onChange(valor-1)}><Minus size={14}/></button>
       <b>{valor}</b>
-      <button onClick={() => onChange(Math.min(max, valor + 1))}>+</button>
+      <button aria-label={'Aumentar '+nome} disabled={valor>=max} onClick={()=>onChange(valor+1)}><Plus size={14}/></button>
     </span>
   );
 }
@@ -60,6 +62,14 @@ export default function App() {
   const [grafico,setGrafico] = useState('');
   const [mostrarValores, setMostrarValores] = useState(false);
   const [documento, setDocumento] = useState(0);
+  const [menu,setMenu] = useState(false);
+  useEffect(()=>{
+    if (!menu) return;
+    const fechar=e=>{if(!e.target.closest('header')) setMenu(false)};
+    document.addEventListener('pointerdown',fechar);
+    return ()=>document.removeEventListener('pointerdown',fechar);
+  },[menu]);
+  const [tela,setTela] = useState('editor');
   const [layout, setLayout] = useState('2d');
   const [aba, setAba] = useState('resultados');
   const canvasRef = useRef(null);
@@ -131,6 +141,7 @@ export default function App() {
     f.text().then((t) => {
       try {
         setProjeto(importar(JSON.parse(t)));
+        setTela("editor");setLayout("2d");
         guardarOutro(null);
         setDocumento(i => i+1);
         setLivre(false);
@@ -145,6 +156,7 @@ export default function App() {
   const imagem3D = () => canvasRef.current && baixar(canvasRef.current.toDataURL('image/png'), `${projeto.nome || 'ponte'}-3d.png`);
   const novo = () => {
     guardarOutro(null);
+    setTela('editor');setLayout('2d');
     setGrafico('');
     setProjeto(projetoInicial());
     setDocumento(i => i+1);
@@ -162,43 +174,43 @@ export default function App() {
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
 
   return (
-    <div className="app">
+    <div className={`app tela-${tela}`} onKeyDown={e=>{if(e.key==='Escape')setMenu(false)}}>
+      <a className="pular" href="#desenho" onClick={()=>setTela('editor')}>Ir ao desenho</a>
       <header>
-        <div className="marca">
-          <span className="logo">⟁</span>
-          <div>
-            <h1>Ponte de Palitos</h1>
-            <small>projeto, cálculo e visualização 3D</small>
-          </div>
-        </div>
-        <input className="nome" value={projeto.nome} onChange={(e) => setProjeto((p) => ({ ...p, nome: e.target.value }))} aria-label="Nome do projeto" />
-        <nav>
-          <button onClick={novo}>Novo</button>
-          <button onClick={() => arquivoRef.current.click()}>Abrir</button>
-          <button onClick={salvarJSON}>Salvar arquivo</button>
-          <button onClick={imagem3D} disabled={!cabe || layout === '2d'}>Imagem 3D</button>
-          <button disabled={!projeto.barras.length} onClick={() => setMolde(true)}>Imprimir molde</button>
-          <button disabled={!analise.ok} onClick={() => window.print()}>Imprimir relatório</button>
+        <div className="marca"><Marca/><h1>Ponte de Palitos</h1></div>
+        <label className="projeto-nome"><span>Projeto</span><input className="nome" value={projeto.nome} onChange={(e) => setProjeto((p) => ({ ...p, nome: e.target.value }))} aria-label="Nome do projeto" /><Pencil size={14}/></label>
+        <button className="menu-mobile" aria-expanded={menu} aria-label="Ações do projeto" onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
+        <nav className={menu?'aberto':''} aria-label="Arquivo" onClick={e=>{if(e.target.closest('button')) setMenu(false)}}>
+          <button onClick={novo}><FilePlus2/>Novo</button>
+          <button onClick={() => arquivoRef.current.click()}><FolderOpen/>Abrir</button>
+          <button onClick={salvarJSON}><Save/>Salvar</button>
+          <button onClick={imagem3D} disabled={!cabe || layout === '2d'} title="Salvar a vista 3D como PNG"><ImageDown/>Imagem 3D</button>
+          <button disabled={!projeto.barras.length} onClick={() => setMolde(true)}><ScanLine/>Imprimir molde</button>
+          <button disabled={!analise.ok} onClick={() => window.print()}><Printer/>Imprimir relatório</button>
           <input ref={arquivoRef} type="file" accept=".json,application/json" hidden onChange={abrirJSON} />
         </nav>
       </header>
 
-      <aside className="esquerda">
+      <div className="navegacao-mobile">
+        { [['projeto','Projeto',SlidersHorizontal],['editor','Desenho',DraftingCompass],['teste',revelar?'Resultados':'Montagem',Layers3]].map(([id,rotulo,Icon])=>
+          <button key={id} aria-pressed={tela===id} onClick={()=>{setTela(id);setMenu(false)}}><Icon/>{rotulo}</button>)}
+      </div>
+      <aside className="esquerda" aria-label="Configurações do projeto">
         <section>
-          <h2>1. Planeje a ponte</h2>
+          <h2><span className="passo">1</span>Planeje a ponte</h2>
           <label className="campo"><span>Desenho</span>
             <select value={auto ? 'auto' : 'manual'} onChange={alternar}>
               <option value="manual">Livre</option>
               <option value="auto">Automático</option>
             </select>
           </label>
-          <label className="campo"><span>Resultados</span>
+          <label className="campo"><span>Avaliação</span>
             <select value={livre ? 'livre' : 'desafio'} onChange={e => {
               setLivre(e.target.value === 'livre');
               setTestado(null);
               setAba('resultados');
             }}>
-              <option value="desafio">Desafio por etapas</option>
+              <option value="desafio">Desafio</option>
               <option value="livre">Análise ao vivo</option>
             </select>
           </label>
@@ -214,7 +226,7 @@ export default function App() {
           </>}
           <Num rotulo="Palito inteiro" valor={projeto.palito.comprimento} onChange={v => dimensionar(g.paineis, Math.min(1000, Math.max(20, v)))} min={Math.max(20+projeto.palito.largura, projeto.palito.largura * 2)} max={1000} unidade="mm" />
           <div className="linha-camada"><span>Painéis na base</span>
-            <Contador valor={g.paineis} min={2} max={20} onChange={n => auto ? configurar({paineis:n}) : dimensionar(n, projeto.palito.comprimento)} />
+            <Contador nome="painéis" valor={g.paineis} min={2} max={20} onChange={n => auto ? configurar({paineis:n}) : dimensionar(n, projeto.palito.comprimento)} />
           </div>
           {auto ? <>
             <Num rotulo="Mínimo por ponta no nó" valor={minimoNo(projeto.palito)}
@@ -229,19 +241,19 @@ export default function App() {
               <div>Menos de {projeto.palito.largura/2} mm por ponta. O alerta considera a geometria, sem medir a força da cola.</div>
             </div>}
           </> :
-            <p className="nota">{passoNos(projeto.palito)} mm entre nós · Vão de {g.vao} mm · Altura de {g.altura.toFixed(1)} mm</p>}
+            <p className="nota">{+passoNos(projeto.palito).toFixed(2)} mm entre os centros dos nós.</p>}
         </section>
         <section>
-          <h2>2. Monte e reforce</h2>
+          <h2><span className="passo">2</span>Monte e reforce</h2>
           {Object.entries(GRUPOS).map(([k, gr]) => (
             <div className="linha-camada" key={k}>
               <span><i style={{ background: gr.cor }} />{gr.nome}</span>
-              <Contador valor={projeto.camadas[k]} onChange={(n) => setCamadasGrupo(k, n)} />
+              <Contador nome={gr.nome} valor={projeto.camadas[k]} onChange={(n) => setCamadasGrupo(k, n)} />
             </div>
           ))}
           <div className="linha-camada">
             <span><i style={{ background: '#a3a3a3' }} />Transversinas</span>
-            <Contador valor={projeto.camadas.transversina} onChange={(n) => set('camadas', 'transversina', n)} />
+            <Contador nome="transversinas" valor={projeto.camadas.transversina} onChange={(n) => set('camadas', 'transversina', n)} />
           </div>
           <label className="check">
             <input type="checkbox" checked={projeto.opcoes.travamentoSuperior} onChange={(e) => set('opcoes', 'travamentoSuperior', e.target.checked)} />
@@ -254,7 +266,7 @@ export default function App() {
         </section>
 
         <section>
-          <h2>3. Configure o teste</h2>
+          <h2><span className="passo">3</span>Configure o teste</h2>
           <label className="campo"><span>Nós</span>
             <select value={projeto.opcoes.ligacoes ?? 'articuladas'} onChange={e=>set('opcoes','ligacoes',e.target.value)}>
               <option value="articuladas">Articulados</option>
@@ -266,14 +278,14 @@ export default function App() {
           <label className="campo">
             <span>Aplicação</span>
             <select value={projeto.carga.modo} onChange={(e) => set('carga', 'modo', e.target.value)}>
-              <option value="distribuida">Distribuída nos nós do tabuleiro</option>
-              <option value="centro">Concentrada no meio do vão</option>
+              <option value="distribuida">Distribuída</option>
+              <option value="centro">No centro</option>
             </select>
           </label>
         </section>
 
         <details>
-          <summary>4. Palito e madeira (avançado)</summary>
+          <summary>Palito e madeira</summary>
           <Num rotulo="Largura do palito" valor={projeto.palito.largura} onChange={(v) => dimensionar(g.paineis,projeto.palito.comprimento,v)} min={1} max={Math.min(projeto.palito.comprimento/2,projeto.palito.comprimento-20)} passo={0.5} unidade="mm" />
           <Num rotulo="Espessura do palito" valor={projeto.palito.espessura} onChange={(v) => set('palito', 'espessura', v)} min={0.5} passo={0.1} unidade="mm" />
           <Num rotulo="Densidade" valor={projeto.palito.densidade} onChange={(v) => set('palito', 'densidade', v)} min={0.1} passo={0.05} unidade="g/cm³" />
@@ -285,11 +297,14 @@ export default function App() {
         <Ensaio palito={projeto.palito} aplicar={E=>set('material','E',E)} />
       </aside>
 
-      <main>
+      <main id="desenho" tabIndex={-1} data-enter="">
         <div className="seletor-vista" role="group" aria-label="Visualização da ponte">
+          <div className="vistas">
           {[['2d', '2D'], ['3d', '3D']].map(([k, v]) => (
-            <button key={k} aria-pressed={layout === k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{v}</button>
+            <button key={k} aria-pressed={layout === k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{k==='2d'?<DraftingCompass/>:<Box/>}{v}</button>
           ))}
+          </div>
+          <div className="medidas"><span>Vão <b>{+g.vao.toFixed(1)} mm</b></span><span>Altura <b>{+g.altura.toFixed(1)} mm</b></span></div>
           {analise.ok && <>
           {layout==='2d' && <label className="campo"><span>Diagrama</span>
             <select value={grafico} onChange={e=>{setGrafico(e.target.value);setAba('resultados');}}>
@@ -306,14 +321,14 @@ export default function App() {
           <div className="painel painel-2d">
             {analise.ok && grafico ? <Diagrama projeto={projeto} analise={analise} tipo={grafico}
               selecao={selecao} selecionar={id=>{setSelecao(id);setAba('resultados');}} /> : <>
-            <h3>Elevação de uma lateral</h3>
+
             <Editor2D
               key={documento + "/" + g.paineis}
               projeto={projeto}
               setProjeto={setProjetoEditado}
               analise={analise.ok ? analise : null}
               selecao={selecao}
-              setSelecao={id => { setSelecao(id); if (id) setAba('resultados'); }}
+              setSelecao={id => { setSelecao(id); if (id) {setAba('resultados');if (window.matchMedia?.('(max-width:960px)').matches) setTela('teste');} }}
               colorir={colorir && analise.ok}
               mostrarValores={mostrarValores}
             /></>}
@@ -333,7 +348,7 @@ export default function App() {
       <aside className="direita">
         <div className="abas">
           {[['resultados', revelar ? 'Resultados' : 'Montagem'], ['materiais', 'Materiais']].map(([k, v]) => (
-            <button key={k} className={aba === k ? 'ativo' : ''} onClick={() => setAba(k)}>{v}</button>
+            <button key={k} className={aba === k ? 'ativo' : ''} aria-pressed={aba===k} onClick={() => setAba(k)}>{k==='materiais'?<PackageOpen/>:revelar?<ChartNoAxesCombined/>:<Layers3/>}{v}</button>
           ))}
         </div>
 
@@ -341,12 +356,14 @@ export default function App() {
           <>
             {!livre && (
               <section className="desafio">
-                <h2>{analise.ok ? 'Compare os resultados' : 'Monte sua ponte'}</h2>
-                <p>{projeto.barras.length} barras por lateral · {materiais.total} palitos na ponte</p>
+                <h2>{analise.ok ? 'Compare os resultados' : 'Teste de carga'}</h2>
+                <div className="totais">
+                  <div><CountUp to={projeto.barras.length}/><span>Barras por lateral</span></div>
+                  <div><CountUp to={materiais.total}/><span>Palitos na ponte</span></div>
+                </div>
                 {analise.ok ? <p>Qual barra você reforçaria? Edite a ponte para iniciar outra tentativa.</p> : <>
-                  {auto ? <p>Escolha as dimensões e as camadas antes do teste.</p> : <p>Clique em um ponto da base, gire o palito e clique para fixar a ponta. Os círculos vazios sugerem encaixes. Só as pontas criam ligações.</p>}
-                  <p>Antes do teste, quanto você acha que a ponte pesa e que carga ela suporta?</p>
-                  <button className="ativo" disabled={!projeto.barras.length} onClick={() => setTestado(projeto)}>Testar ponte</button>
+                  <p>{!projeto.barras.length ? 'Monte a lateral da ponte para liberar o teste.' : 'Qual carga você acha que a ponte vai suportar?'}</p>
+                  <button className="ativo" disabled={!projeto.barras.length} onClick={() => setTestado(projeto)}><Weight/>Testar ponte<ArrowRight/></button>
                 </>}
               </section>
             )}
@@ -388,15 +405,15 @@ export default function App() {
 
             {analise.ok && <p className="nota">Estimativa para comparar projetos. {analise.rigido?'Pórtico plano com flexão e esforço normal. Flambagem estimada com o comprimento da barra. A resistência ao cortante não é verificada.':'Treliça articulada.'} A resistência da cola não é verificada. Na montagem real, a área de colagem pode reduzir o vão e a resistência.</p>}
             <section className="selecionada">
-              <h2>Barra selecionada</h2>
+              {barraSel && <h2>Barra selecionada</h2>}
               {!barraSel ? (
-                <p className="nota">Clique numa barra do desenho (modo “Selecionar”) para ver e mudar seus palitos.</p>
+                <Palito palito={projeto.palito} auto={auto}/>
               ) : (
                 <>
                   <p>{GRUPOS[barraSel.grupo].nome}</p>
                   <div className="linha-camada">
                     <span>Camadas de palito</span>
-                    <Contador valor={barraSel.camadas} onChange={(n) => setBarra('camadas', n)} />
+                    <Contador nome="camadas da barra" valor={barraSel.camadas} onChange={(n) => setBarra('camadas', n)} />
                   </div>
                   {auto && <Cortes barra={barraSel} nos={porId} palito={projeto.palito} />}
                   <table className="dados">
@@ -447,7 +464,7 @@ function Ensaio({palito,aplicar}) {
     </span>
   </label>;
   return <details className="ensaio">
-    <summary>5. Ensaio de flexão</summary>
+    <summary>Ensaio de flexão</summary>
     <p className="nota">Apoie o palito deitado em duas bases. Aplique a carga no centro. Use a largura de {palito.largura} mm e a espessura de {palito.espessura} mm ou ajuste as medidas acima.</p>
     <svg viewBox="0 0 240 86" width="100%" role="img" aria-label="Palito em dois apoios com carga central e flecha vertical medida no meio do vão">
       <path d="M20 45h200" stroke="#71717a" strokeDasharray="4 3" />

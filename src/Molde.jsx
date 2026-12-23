@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { comprimento, planoBarra, alertasNos } from './model.js';
 
-// Medidas do desenho em mm. As faixas comuns de 10 mm permitem alinhar as folhas.
-const W = 270, H = 156, margem = 5;
-const dx = W-2*margem, dy = H-2*margem;
+import { ordemMontagem, numerarCortes, intervalos } from './ordem.js';
+import { W, aba, paginar, distribuirGuias } from './paginacao.js';
+
 const medida = mm => mm.toFixed(1).replace('.',',');
 
 function mapa(projeto) {
@@ -12,20 +12,19 @@ function mapa(projeto) {
   const xs = nos.map(n=>n.x), ys = nos.map(n=>-n.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   const w = Math.max(...xs)-x, h = Math.max(...ys)-y;
-  const cols = Math.ceil((w+2*palito.largura+4)/dx);
-  const linhas = Math.ceil((h+2*palito.largura+4)/dy);
-  const folhas = [];
-  for (let j=0;j<linhas;j++) for (let i=0;i<cols;i++)
-    folhas.push({i,j,x:x+(w-dx*cols)/2+i*dx-margem,y:y+(h-dy*linhas)/2+j*dy-margem});
   const lados = barras.map(b=>{
     const a = pontos[b.a], fim = pontos[b.b];
     const L = comprimento(a,fim);
     const {fileiras,ponta,total} = planoBarra(L,palito,b.camadas);
     const angulo = Math.atan2(a.y-fim.y,fim.x-a.x)*180/Math.PI;
-    return {id:b.id,L,fileiras,ponta,total,transform:`translate(${a.x} ${-a.y}) rotate(${angulo})`};
+    return {id:b.id,x:a.x,y:-a.y,angulo,L,fileiras,ponta,total,transform:`translate(${a.x} ${-a.y}) rotate(${angulo})`};
   });
-  return {folhas,cols,linhas,lados,nos,avisos:alertasNos(projeto),r:palito.largura/2,
-    vista:[x-palito.largura,y-palito.largura,w+2*palito.largura,h+2*palito.largura].join(' ')};
+  const r=palito.largura/2;
+  const raio=Math.max(r,...lados.map(b=>b.fileiras.some(f=>!f[0].rA || !f.at(-1).rE)
+    ? Math.hypot(b.ponta,r) : b.ponta));
+  const margem=raio+4;
+  return {...paginar(nos,raio),lados,nos,avisos:alertasNos(projeto),r,x,y,w,h,margem,
+    vista:[x-margem,y-margem,w+2*margem,h+2*margem].join(' ')};
 }
 
 // Contorno local da peça. Nos cortes, o arco é substituído por uma reta.
@@ -64,6 +63,38 @@ function Lateral({dados,eixos,projecao,camada}) {
   </g>;
 }
 
+function Numeros({dados,ordem,camada}) {
+  return <g fill="#172f54" fontFamily="Arial" fontWeight="bold" textAnchor="middle">
+    {dados.lados.map(b=>{
+      const ids=ordem.numeros.get(b.id);
+      const inverter=b.angulo>90 || b.angulo< -90;
+      return <g key={b.id} transform={b.transform}>
+        {b.fileiras[0].map((_,j)=>{
+          const lista=ids.filter((f,i)=>!camada || i===camada-1).map(f=>f[j]).sort((a,b)=>a-b);
+          if(!lista.length) return null;
+          const texto=intervalos(lista);
+          const pc=b.fileiras[camada ? camada-1 : 0][j];
+          let meio=(pc.inicio+pc.fim)/2-b.ponta;
+          const largura=Math.min(pc.len*.78,2+texto.length*2.45);
+          // Desloca o número ao longo da barra quando cair na linha de corte.
+          const rad=b.angulo*Math.PI/180, dx=Math.cos(rad), dy=Math.sin(rad);
+          const livre=t=>dados.cortesX.every(x=>Math.abs(b.x+dx*t-x)>Math.abs(dx)*largura/2+3)
+            && dados.cortesY.every(y=>Math.abs(b.y+dy*t-y)>Math.abs(dy)*largura/2+3);
+          if(!livre(meio)) {
+            const ajuste=pc.len*.2;
+            if(livre(meio-ajuste)) meio-=ajuste;
+            else if(livre(meio+ajuste)) meio+=ajuste;
+          }
+          return <g key={j} transform={`translate(${meio} 0) rotate(${inverter?180:0})`}>
+            <rect x={-largura/2} y="-2.5" width={largura} height="5" rx="1" fill="white"/>
+            <text y="1.32" fontSize="3.7" textLength={largura-1} lengthAdjust="spacingAndGlyphs">{texto}</text>
+          </g>;
+        })}
+      </g>;
+    })}
+  </g>;
+}
+
 function Regua() {
   return <svg width="68mm" height="7mm" viewBox="0 0 68 7">
     <path d="M1 1v5 M1 3.5H51 M51 1v5" stroke="black" strokeWidth=".25" />
@@ -71,24 +102,40 @@ function Regua() {
   </svg>;
 }
 
-function Marcas() {
-  return [margem,W-margem].flatMap(x=>[margem,H-margem].map(y=>
-    <path key={x+'-'+y} transform={`translate(${x} ${y})`} d="M-3 0H3 M0 -3V3" stroke="#111" strokeWidth=".28" />));
+function Marcas({fx,fy}) {
+  const cruz=(x,y)=><path key={x+'-'+y} transform={`translate(${x} ${y})`} d="M-2.6 0H2.6 M0 -2.6V2.6" stroke="#111" strokeWidth=".26"/>;
+  return <>
+    {fx.marcas.flatMap(x=>[aba,fy.tamanho-aba].map(y=>cruz(x-fx.de,y)))}
+    {fy.marcas.flatMap(y=>[aba,fx.tamanho-aba].filter(x=>!fx.marcas.some(v=>Math.abs(v-fx.de-x)<1e-6)).map(x=>cruz(x,y-fy.de)))}
+    <g stroke="#777" strokeWidth=".16" strokeDasharray="5 1 0.6 1">
+      {fx.marcas.map(x=><line key={'x'+x} x1={x-fx.de} x2={x-fx.de} y1={aba} y2={fy.tamanho-aba}/>)}
+      {fy.marcas.map(y=><line key={'y'+y} y1={y-fy.de} y2={y-fy.de} x1={aba} x2={fx.tamanho-aba}/>)}
+    </g>
+  </>;
 }
 
-const porFolha = 10;
-function GuiaCortes({itens,palito}) {
+function Divisoes({dados}) {
+  const {x,y,w,h,margem,cortesX,cortesY}=dados;
+  return <g stroke="#ac4800" strokeWidth=".65" strokeDasharray="4 2">
+    {cortesX.map(v=><line key={'x'+v} x1={v} x2={v} y1={y-margem} y2={y+h+margem}/>)}
+    {cortesY.map(v=><line key={'y'+v} y1={v} y2={v} x1={x-margem} x2={x+w+margem}/>)}
+  </g>;
+}
+
+function GuiaCortes({itens,palito,ordem}) {
   const L = palito.comprimento, b = palito.largura;
   const escala = Math.min(1,145/L,10/b);
   return <>
-    <p>Linhas verticais indicam os cortes a 90°. Guarde o trecho com contorno contínuo. {escala===1 ? 'Gabarito em escala 1:1.' : 'Esquema reduzido. Use as medidas da tabela.'}</p>
+    {ordem && <div style={{fontSize:'9pt'}}>{ordem.etapas} · Travessas, topo e pista da esquerda para a direita.</div>}
+    <p>Corte a 90° nas linhas verticais. Guarde o trecho contínuo. {escala===1 ? 'Gabarito em escala 1:1.' : 'Esquema reduzido. Use as medidas da tabela.'}</p>
     <table>
-      <thead><tr><th>Qtd.</th><th>Medida final</th><th>Pontas</th><th>Palito de {medida(L)} mm</th></tr></thead>
-      <tbody>{itens.map(({qtd,len,retas},i)=>{
+      <thead><tr><th>Qtd.</th><th>Medida final</th><th>Pontas</th>{ordem && <th style={{width:"74mm"}}>Nº de montagem</th>}<th>Palito de {medida(L)} mm</th></tr></thead>
+      <tbody>{itens.map(({qtd,len,retas,numeros,continuacao},i)=>{
         const x = retas===2 ? b/2 : 0;
         const marcas = retas===2 ? [x,x+len] : retas===1 ? [len] : [];
         return <tr key={i}>
-          <td>{qtd}</td><td>{medida(len)} mm</td><td>{['Inteiro','1 reta','2 retas'][retas]}</td>
+          <td>{continuacao?'cont.':qtd}</td><td>{medida(len)} mm</td><td>{['Inteiro','1 reta','2 retas'][retas]}</td>
+          {ordem && <td style={{fontSize:'8pt',maxWidth:'74mm',overflowWrap:'anywhere'}}>{numeros}</td>}
           <td><svg width={L*escala+4+'mm'} height="14mm" viewBox={`0 0 ${L*escala+4} 14`}>
             <g transform={`translate(2 7) scale(${escala})`} strokeWidth={0.32/escala} fill="none">
               <rect x="0" y={-b/2} width={L} height={b} rx={b/2} stroke="#777" strokeDasharray="1 1" />
@@ -107,14 +154,20 @@ export default function Molde({projeto,materiais,fechar}) {
   const [eixos,setEixos] = useState(true);
   const [projecao,setProjecao] = useState(true);
   const [cortes,setCortes] = useState(!!projeto.automatico);
+  const [numerar,setNumerar] = useState(true);
+  const ordem = useMemo(()=>ordemMontagem(projeto),[projeto]);
+  const [aceita,setAceita] = useState(false);
   const [camada,setCamada] = useState(0);
   useEffect(()=>{dialogo.current.showModal();},[]);
   const dados = useMemo(()=>mapa(projeto),[projeto]);
   const max = Math.max(...dados.lados.map(b=>b.fileiras.length));
-  const desenho = <Lateral {...{dados,eixos,projecao,camada}} />;
+  const desenho = <><Lateral {...{dados,eixos,projecao,camada}} />
+    {numerar && <Numeros dados={dados} ordem={ordem} camada={projecao ? camada : 0}/>}</>;
   const folhas = eixos || projecao ? dados.folhas : [];
-  const guias = cortes ? Math.ceil(materiais.cortes.length/porFolha) : 0;
-  const total = folhas.length+guias;
+  const bloqueado = folhas.length>0 && !dados.nosNos && !aceita;
+  const lista = numerar ? numerarCortes(materiais.cortes,ordem) : materiais.cortes;
+  const paginas = bloqueado ? [] : distribuirGuias(folhas,cortes ? lista : []);
+  const total = paginas.length;
   const titulo = [eixos && 'Eixos',projecao && (camada ? 'Projeção da camada '+camada : 'Projeção de todas as camadas')].filter(Boolean).join(' · ');
   return <>
     <dialog ref={dialogo} className="molde" onCancel={fechar} aria-label="Imprimir molde">
@@ -122,6 +175,7 @@ export default function Molde({projeto,materiais,fechar}) {
       <div className="molde-opcoes">
         <label><input type="checkbox" checked={eixos} onChange={e=>setEixos(e.target.checked)} /> Eixos e nós</label>
         <label><input type="checkbox" checked={projecao} onChange={e=>setProjecao(e.target.checked)} /> Projeção tracejada</label>
+        <label><input type="checkbox" checked={numerar} onChange={e=>setNumerar(e.target.checked)} /> Ordem de montagem</label>
         <label><input type="checkbox" checked={cortes} onChange={e=>setCortes(e.target.checked)} /> Lista de cortes</label>
       </div>
       {projecao && max>1 && <label className="campo">Projeção dos palitos
@@ -129,23 +183,33 @@ export default function Molde({projeto,materiais,fechar}) {
           <option value={0}>Todas as camadas</option>
           {Array.from({length:max},(_,i)=><option key={i} value={i+1}>Camada {i+1}</option>)}
         </select></label>}
-      {!!folhas.length && <svg className="previa-molde" viewBox={dados.vista}>{desenho}</svg>}
-      {!!folhas.length && <p>Use o mesmo molde nas duas laterais. Alinhe as cruzes das folhas vizinhas. Folhas na horizontal × vertical · {dados.cols} × {dados.linhas}.</p>}
-      {cortes && <p>O guia de corte inclui as duas laterais, as travessas e a pista, conforme o projeto. Ele agrupa as peças por medida e tipo de ponta.</p>}
+      {!!folhas.length && <svg className="previa-molde" viewBox={dados.vista}>{desenho}<Divisoes dados={dados}/></svg>}
+      {numerar && <p><b>{ordem.etapas}</b><br/>Siga os números em ordem crescente, da face externa para a interna. Repita a sequência na outra lateral e espelhe as duas. Monte as peças transversais da esquerda para a direita.</p>}
+      {!!folhas.length && <p>Use o molde nas duas laterais. {dados.cols} {dados.cols===1?'coluna':'colunas'} × {dados.linhas} {dados.linhas===1?'linha':'linhas'}.
+        {folhas.length>1 && ' O tracejado laranja mostra as divisões do papel. Corte uma das folhas pela linha entre as cruzes e alinhe com as cruzes da outra.'}</p>}
+      {folhas.length>1 && dados.nosNos && <p>Todas as divisões passam pelo centro dos nós.</p>}
+      {!!folhas.length && !dados.nosNos && <label className="aviso-cola"><input type="checkbox" checked={aceita} onChange={e=>setAceita(e.target.checked)}/> O espaçamento dos nós impede o encaixe em A4 a 100%. Permitir divisões fora dos nós.</label>}
+      {cortes && <p>A lista de cortes sai em folhas separadas no final da impressão. As peças da ponte completa são agrupadas por medida e tipo de ponta.</p>}
       <p>Selecione A4 na horizontal, escala de 100% e desative cabeçalhos e rodapés. Confira os 50 mm da régua impressa antes de montar.</p>
-      <button className="ativo" disabled={!total} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : 'Escolha o que imprimir'}</button>
+      <button className="ativo" disabled={!total || bloqueado} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : bloqueado ? 'Confira as divisões acima' : 'Escolha o que imprimir'}</button>
     </dialog>
     <div className="folhas-molde">
-      {folhas.map(({i,j,x,y},idx)=><div className="folha" key={idx}>
-        <div className="cabecalho-molde"><b>{projeto.nome} · Lateral 1:1</b><span>Linha {j+1}/{dados.linhas} · Coluna {i+1}/{dados.cols} · Folha {idx+1}/{total}</span></div>
-        <svg width={W+'mm'} height={H+'mm'} viewBox={`0 0 ${W} ${H}`}>
-          <g transform={`translate(${-x} ${-y})`}>{desenho}</g><Marcas />
-        </svg>
-        <div className="cabecalho-molde"><span>{titulo} · Alinhe as cruzes das folhas vizinhas</span><Regua /></div>
-      </div>)}
-      {Array.from({length:guias},(_,i)=><div key={'c'+i} className="folha">
-        <div className="cabecalho-molde"><b>{projeto.nome} · Cortes da ponte completa</b><span>Folha {folhas.length+i+1}/{total}</span><Regua /></div>
-        <GuiaCortes itens={materiais.cortes.slice(i*porFolha,(i+1)*porFolha)} palito={projeto.palito} />
+      {paginas.map(({i,j,fx,fy,itens},idx)=><div className="folha" key={idx}>
+        <div className="cabecalho-molde"><b>{projeto.nome} · {fx ? 'Lateral 1:1' : 'Cortes da ponte completa'}</b>
+          <span>{fx && `Linha ${j+1}/${dados.linhas} · Coluna ${i+1}/${dados.cols} · `}Folha {idx+1}/{total}</span>
+          {!fx && <Regua/>}</div>
+        {fx && <>
+          <svg style={{margin:'auto'}} width={fx.tamanho+'mm'} height={fy.tamanho+'mm'} viewBox={`0 0 ${fx.tamanho} ${fy.tamanho}`}>
+            <g transform={`translate(${-fx.de} ${-fy.de})`}>{desenho}</g>
+            <Marcas fx={fx} fy={fy}/>
+          </svg>
+          <div className="cabecalho-molde"><span>{numerar ? 'Siga a numeração nas duas laterais e espelhe uma delas' : titulo}{folhas.length>1 && ' · Corte entre as cruzes e alinhe as folhas'}</span><Regua/></div>
+          {numerar && fy.tamanho<147 && <div style={{fontSize:'10pt',borderTop:'0.2mm solid #bbb',paddingTop:'2mm'}}>
+            <b>Ordem de montagem</b> · {ordem.etapas}
+            <p>Monte cada lateral da face externa para a interna. Use calços onde as peças estiverem em níveis diferentes. Posicione as travessas, o topo e a pista da esquerda para a direita.</p>
+          </div>}
+        </>}
+        {!!itens.length && <GuiaCortes itens={itens} palito={projeto.palito} ordem={numerar ? ordem : null}/>}
       </div>)}
     </div>
   </>;

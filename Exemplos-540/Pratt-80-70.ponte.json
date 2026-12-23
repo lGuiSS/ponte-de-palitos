@@ -1,0 +1,383 @@
+{
+  "geometria": {
+    "tipo": "pratt",
+    "vao": 540,
+    "altura": 80,
+    "largura": 70,
+    "paineis": 9
+  },
+  "camadas": {
+    "banzo_inf": 1,
+    "banzo_sup": 1,
+    "diagonal": 1,
+    "montante": 1,
+    "transversina": 1
+  },
+  "opcoes": {
+    "ligacoes": "articuladas",
+    "travamentoSuperior": true,
+    "tabuleiro": true,
+    "folgaTabuleiro": 2
+  },
+  "palito": {
+    "comprimento": 100,
+    "largura": 10,
+    "espessura": 2,
+    "densidade": 0.6
+  },
+  "material": {
+    "E": 8000,
+    "ft": 10,
+    "fc": 8
+  },
+  "carga": {
+    "total": 100,
+    "modo": "distribuida"
+  },
+  "automatico": true,
+  "nos": [
+    {
+      "id": "n0",
+      "x": 0,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n1",
+      "x": 60,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n2",
+      "x": 120,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n3",
+      "x": 180,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n4",
+      "x": 240,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n5",
+      "x": 300,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n6",
+      "x": 360,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n7",
+      "x": 420,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n8",
+      "x": 480,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n9",
+      "x": 540,
+      "y": 0,
+      "base": true
+    },
+    {
+      "id": "n10",
+      "x": 60,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n11",
+      "x": 120,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n12",
+      "x": 180,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n13",
+      "x": 240,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n14",
+      "x": 300,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n15",
+      "x": 360,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n16",
+      "x": 420,
+      "y": 80,
+      "base": false
+    },
+    {
+      "id": "n17",
+      "x": 480,
+      "y": 80,
+      "base": false
+    }
+  ],
+  "barras": [
+    {
+      "id": "b0",
+      "a": "n0",
+      "b": "n1",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b1",
+      "a": "n1",
+      "b": "n2",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b2",
+      "a": "n2",
+      "b": "n3",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b3",
+      "a": "n3",
+      "b": "n4",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b4",
+      "a": "n4",
+      "b": "n5",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b5",
+      "a": "n5",
+      "b": "n6",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b6",
+      "a": "n6",
+      "b": "n7",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b7",
+      "a": "n7",
+      "b": "n8",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b8",
+      "a": "n8",
+      "b": "n9",
+      "grupo": "banzo_inf",
+      "camadas": 1
+    },
+    {
+      "id": "b9",
+      "a": "n10",
+      "b": "n11",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b10",
+      "a": "n11",
+      "b": "n12",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b11",
+      "a": "n12",
+      "b": "n13",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b12",
+      "a": "n13",
+      "b": "n14",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b13",
+      "a": "n14",
+      "b": "n15",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b14",
+      "a": "n15",
+      "b": "n16",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b15",
+      "a": "n16",
+      "b": "n17",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b16",
+      "a": "n0",
+      "b": "n10",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b17",
+      "a": "n17",
+      "b": "n9",
+      "grupo": "banzo_sup",
+      "camadas": 1
+    },
+    {
+      "id": "b18",
+      "a": "n1",
+      "b": "n10",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b19",
+      "a": "n2",
+      "b": "n11",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b20",
+      "a": "n3",
+      "b": "n12",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b21",
+      "a": "n4",
+      "b": "n13",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b22",
+      "a": "n5",
+      "b": "n14",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b23",
+      "a": "n6",
+      "b": "n15",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b24",
+      "a": "n7",
+      "b": "n16",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b25",
+      "a": "n8",
+      "b": "n17",
+      "grupo": "montante",
+      "camadas": 1
+    },
+    {
+      "id": "b26",
+      "a": "n10",
+      "b": "n2",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b27",
+      "a": "n11",
+      "b": "n3",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b28",
+      "a": "n12",
+      "b": "n4",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b29",
+      "a": "n13",
+      "b": "n5",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b30",
+      "a": "n5",
+      "b": "n15",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b31",
+      "a": "n6",
+      "b": "n16",
+      "grupo": "diagonal",
+      "camadas": 1
+    },
+    {
+      "id": "b32",
+      "a": "n7",
+      "b": "n17",
+      "grupo": "diagonal",
+      "camadas": 1
+    }
+  ],
+  "nome": "Pratt-80-70",
+  "versao": 2
+}
