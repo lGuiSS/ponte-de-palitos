@@ -220,6 +220,7 @@ export default function App() {
                 {Object.entries(TIPOS).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
+            {g.tipo==='warren_curva' && <p className="nota">Com vão de 540 mm e largura de 85 mm, use 6 painéis e altura de 77 mm para a curva suave ou 7 painéis e 75 mm para a curva mais acentuada.</p>}
             <Num rotulo="Vão" valor={g.vao} min={100} max={2000} unidade="mm" onChange={vao=>configurar({vao})} />
             <Num rotulo="Altura" valor={g.altura} min={20} max={600} unidade="mm" onChange={altura=>configurar({altura})} />
             <Num rotulo="Largura entre laterais" valor={g.largura} min={30} max={400} unidade="mm" onChange={largura=>configurar({largura})} />

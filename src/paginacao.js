@@ -39,8 +39,8 @@ export function dividirEixo(coordenadas, limite, borda) {
   return {possivel,cortes,faixas};
 }
 
-export function paginar(nos,raio) {
-  const horizontal = dividirEixo(nos.map(n=>n.x),W,raio+1);
+export function paginar(nos,raio,bordaX=raio+1) {
+  const horizontal = dividirEixo(nos.map(n=>n.x),W,bordaX);
   const vertical = dividirEixo(nos.map(n=>-n.y),H,raio+8);
   const folhas = vertical.faixas.flatMap((fy,j)=>horizontal.faixas.map((fx,i)=>({i,j,fx,fy})));
   return {folhas,cols:horizontal.faixas.length,linhas:vertical.faixas.length,

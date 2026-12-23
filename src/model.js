@@ -13,6 +13,7 @@ export const TIPOS = {
   howe: 'Howe',
   warren: 'Warren',
   warren_m: 'Warren com montantes',
+  warren_curva: 'Warren curva',
   arco: 'Arco (banzo superior curvo)',
 };
 
@@ -52,13 +53,32 @@ export function referencia(tipo, geo = { vao:600, altura:120, paineis:6 }, camad
     barras.push({ id: `b${barras.length}`, a: a.id, b: b.id, grupo, camadas: camadas[grupo] });
   };
   const p = L / n;
+  const curva=tipo==='warren_curva';
+  // Perfis simétricos de referência em mm, escalados com o vão e a altura.
+  // Com 6 painéis, os nós do topo se deslocam para encurtar os banzos inclinados.
+  // Com 7, as extremidades usam triângulos de semibase 30 e altura 40.
+  const base7=[0,60,150,230,310,390,480,540];
   const inf = [];
-  for (let i = 0; i <= n; i++) inf.push(addNo(i * p, 0));
+  for (let i = 0; i <= n; i++) inf.push(addNo(curva && n===7 ? L*base7[i]/540 : i*p, 0));
   for (let i = 0; i < n; i++) addBarra(inf[i], inf[i + 1], 'banzo_inf');
 
-  if (tipo === 'warren' || tipo === 'warren_m') {
+  if (tipo === 'warren' || tipo === 'warren_m' || curva) {
     const sup = [];
-    for (let i = 0; i < n; i++) sup.push(addNo((i + 0.5) * p, H));
+    for (let i = 0; i < n; i++) {
+      const j=Math.min(i,n-1-i);
+      let x=(inf[i].x+inf[i+1].x)/2, y=H;
+      if(curva && n===6) {
+        const u=[51,138,225][j]/540;
+        x=L*(i===j ? u : 1-u);
+        y=H*[70,75,77][j]/77;
+      } else if(curva && n===7) {
+        y=H*[40,70,75,75][j]/75;
+      } else if(curva) {
+        const pico=Math.floor((n-1)/2)+0.5;
+        y=H*(i+0.5)*(n-i-0.5)/(pico*(n-pico));
+      }
+      sup.push(addNo(x,y));
+    }
     for (let i = 0; i < n - 1; i++) addBarra(sup[i], sup[i + 1], 'banzo_sup');
     for (let i = 0; i < n; i++) {
       addBarra(inf[i], sup[i], 'diagonal');

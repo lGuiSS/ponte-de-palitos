@@ -42,4 +42,4 @@ for (const tipo of Object.keys(TIPOS)) for (const modo of ['centro','distribuida
   }
   for (const f of Object.values(saldo)) f.forEach(x=>perto(x,0));
 }
-console.log('Viga biapoiada, instabilidade e equilíbrio dos 10 pórticos verificados');
+console.log('Viga biapoiada, instabilidade e equilíbrio dos 12 pórticos verificados');

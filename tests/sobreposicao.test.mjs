@@ -155,7 +155,7 @@ for (const tipo of Object.keys(TIPOS)) {
     assert.deepEqual(encontrarSobreposicoes(pecas,1e-6),[],tipo);
   }
 }
-console.log('20 treliças automáticas com contato lateral sem interpenetração, cortes e migração verificados');
+console.log('24 treliças automáticas com contato lateral sem interpenetração, cortes e migração verificados');
 const casos = [];
 for (const paineis of [2,4,6,7])
   for (const comprimento of [90,100,114,150])

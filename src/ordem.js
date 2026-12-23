@@ -10,6 +10,42 @@ export function intervalos(ids) {
   return blocos.map(([a,b])=>a===b?String(a):a+'–'+b).join(', ');
 }
 
+// As faces triangulares são identificadas pelas três ligações entre seus nós.
+// Uma barra compartilhada pertence à primeira etapa que a utiliza.
+function sequencia(barras,nos,k) {
+  const adj=new Map([...nos.keys()].map(id=>[id,new Map()]));
+  for(const b of barras) {
+    adj.get(b.a).set(b.b,b);
+    adj.get(b.b).set(b.a,b);
+  }
+  const faces=[];
+  for(const [id,ligacoes] of adj) {
+    const a=nos.get(id);
+    for(const [j,ab] of ligacoes) for(const [l,ac] of ligacoes) {
+      if(!(id<j && j<l)) continue;
+      const bc=adj.get(j).get(l);
+      if(!bc) continue;
+      const b=nos.get(j),c=nos.get(l);
+      if(Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))<1e-6) continue;
+      faces.push({x:(a.x+b.x+c.x)/3, lados:[ab,ac,bc]});
+    }
+  }
+  faces.sort((a,b)=>a.x-b.x);
+  const x=b=>(nos.get(b.a).x+nos.get(b.b).x)/2;
+  const feitas=new Set(), grupos=[];
+  function incluir(lados) {
+    const novas=lados.filter(b=>!feitas.has(b));
+    if(!novas.length) return;
+    novas.sort((a,b)=>k[a.id]-k[b.id] || x(a)-x(b));
+    grupos.push(novas);
+    novas.forEach(b=>feitas.add(b));
+  }
+  for(const face of faces) incluir(face.lados);
+  // Desenhos livres também podem ter barras fora das faces fechadas.
+  for(const b of [...barras].sort((a,b)=>x(a)-x(b))) incluir([b]);
+  return grupos;
+}
+
 // A segunda lateral usa o mesmo gabarito e a mesma sequência, espelhada.
 export function ordemMontagem(p) {
   const {k,travessa}=espacamento(p);
@@ -22,15 +58,24 @@ export function ordemMontagem(p) {
     porMedida.get(chave).push(proximo);
     return proximo++;
   }
-  const x=b=>Math.min(nos.get(b.a).x,nos.get(b.b).x);
-  const barras=[...p.barras].sort((a,b)=>k[a.id]-k[b.id] || x(a)-x(b));
-  for(const b of barras) {
-    const {fileiras}=planoBarra(comprimento(nos.get(b.a),nos.get(b.b)),p.palito,b.camadas);
-    const ids=fileiras.map(f=>f.map(()=>0));
-    const pecas=fileiras.flatMap((f,i)=>f.map((pc,j)=>({pc,i,j})));
-    pecas.sort((a,b)=>a.pc.plano-b.pc.plano || a.pc.inicio-b.pc.inicio);
-    for(const {pc,i,j} of pecas) ids[i][j]=registrar(pc);
-    numeros.set(b.id,ids);
+  const niveis=new Map(),triangulos=[];
+  const minimo=Math.min(0,...Object.values(k));
+  for(const grupo of sequencia(p.barras,nos,k)) {
+    const primeiro=proximo;
+    for(const b of grupo) {
+      const {fileiras}=planoBarra(comprimento(nos.get(b.a),nos.get(b.b)),p.palito,b.camadas);
+      const ids=fileiras.map(f=>f.map(()=>0));
+      const pecas=fileiras.flatMap((f,i)=>f.map((pc,j)=>({pc,i,j})));
+      const sentido=nos.get(b.a).x<nos.get(b.b).x ? 1 : -1;
+      pecas.sort((a,b)=>a.pc.plano-b.pc.plano || sentido*(a.pc.inicio-b.pc.inicio));
+      for(const {pc,i,j} of pecas) {
+        const numero=registrar(pc);
+        ids[i][j]=numero;
+        niveis.set(numero,k[b.id]+pc.plano-minimo+1);
+      }
+      numeros.set(b.id,ids);
+    }
+    triangulos.push([primeiro,proximo-1]);
   }
   if(proximo>1) etapas.push('Laterais 1–'+(proximo-1)+' (2×)');
   function serie(nome,qtd,camadas) {
@@ -44,7 +89,7 @@ export function ordemMontagem(p) {
   serie('Travessas',base,p.camadas.transversina);
   if(p.opcoes.travamentoSuperior) serie('Topo',p.nos.length-base,p.camadas.transversina);
   if(p.opcoes.tabuleiro) serie('Pista',posicoesPista(p).length,1);
-  return {numeros,etapas:etapas.join(' · '),porMedida};
+  return {numeros,niveis,triangulos,etapas:etapas.join(' · '),porMedida};
 }
 
 // Limita o texto de cada célula para preservar a escala e a altura das folhas.

@@ -29,10 +29,10 @@ Na seção 5, informe o vão entre apoios, o acréscimo de massa e a variação 
 ## Molde e guia de cortes
 Use **Imprimir molde** após inserir a primeira barra. Selecione eixos, projeção tracejada dos palitos por camada ou lista de cortes. O molde lateral é dividido em folhas A4 na horizontal com 7 mm em comum. As divisões passam pelos nós. Quando isso é impossível, o aplicativo solicita autorização para dividir fora deles. Imprima a 100%, meça a régua de 50 mm e alinhe as cruzes de folhas vizinhas. Use o mesmo molde para as duas laterais.
 
-Ative **Ordem de montagem** para conferir os números das peças no molde e na lista de cortes. Repita a sequência na segunda lateral e espelhe uma delas. A lista de cortes ocupa folhas separadas no final da impressão.
+Ative **Ordem de montagem** para conferir os números das peças no molde e na lista de cortes. Comece pela esquerda e feche um triângulo de cada vez. O número azul indica a sequência e N1, N2 e seguintes indicam a posição na espessura. N1 fica junto ao papel. Faça um ensaio sem cola e use calços para reservar as posições inferiores. Repita a sequência na segunda lateral e espelhe uma delas. A lista de cortes ocupa folhas separadas no final da impressão.
 
 ## Projetos de 540 mm
-A pasta [Exemplos-540](Exemplos-540) contém cinco projetos com seus moldes em PDF. Baixe um arquivo `.ponte.json` e use **Abrir** no aplicativo. Para trabalhar com palitos inteiros, experimente a [Warren de 6 painéis](Exemplos-540/Warren-75-85.pdf). Para praticar uma só medida de corte, use a [Pratt de 9 painéis](Exemplos-540/Pratt-60-80.pdf).
+A pasta [Exemplos-540](Exemplos-540) contém sete projetos com seus moldes em PDF. Baixe um arquivo `.ponte.json` e use **Abrir** no aplicativo. Para trabalhar com palitos inteiros, experimente a [Warren de 6 painéis](Exemplos-540/Warren-75-85.pdf). Para praticar uma só medida de corte, use a [Pratt de 9 painéis](Exemplos-540/Pratt-60-80.pdf).
 
 O guia considera a ponte completa. As linhas verticais marcam cortes a 90°. Para preservar uma ponta arredondada, meça a partir da extremidade original. Para duas pontas retas, faça o primeiro corte e meça o comprimento final a partir da face cortada. O guia sinaliza quando o desenho da peça está reduzido.
 
@@ -44,8 +44,10 @@ npm run build        # versão para hospedar (pasta dist/)
 npm run build:single # um único index.html (pasta dist-single/), abre direto no navegador, sem internet
 ```
 
+A **Warren curva** usa segmentos retos no banzo superior. Com uma camada por barra, largura de 85 mm e palitos de 100 × 10 × 2 mm, a [curva suave de 6 painéis](Exemplos-540/Warren-curva-77-85.pdf) tem 77 mm de altura e usa 95 palitos inteiros. A [curva acentuada de 7 painéis](Exemplos-540/Warren-curva-75-85.pdf) tem 75 mm de altura e usa 92 inteiros e 12 peças cortadas. Os perfis de 6 e 7 painéis usam posições específicas dos nós. Para os demais números de painéis, o aplicativo usa uma parábola.
+
 ## Testes
-`npm test` verifica 128 configurações livres e 20 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a paginação em 840 configurações e os números de montagem em 50 configurações.
+`npm test` verifica 128 configurações livres e 24 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a paginação em 1008 configurações e os números de montagem em 60 configurações.
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).

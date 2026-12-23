@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { comprimento, planoBarra, alertasNos } from './model.js';
 
 import { ordemMontagem, numerarCortes, intervalos } from './ordem.js';
-import { W, aba, paginar, distribuirGuias } from './paginacao.js';
+import { aba, paginar, distribuirGuias } from './paginacao.js';
 
 const medida = mm => mm.toFixed(1).replace('.',',');
 
@@ -22,8 +22,16 @@ function mapa(projeto) {
   const r=palito.largura/2;
   const raio=Math.max(r,...lados.map(b=>b.fileiras.some(f=>!f[0].rA || !f.at(-1).rE)
     ? Math.hypot(b.ponta,r) : b.ponta));
+  // Somente as pontas que chegam às bordas externas consomem a margem lateral.
+  const bordaX=0.4+Math.max(r,...lados.map(b=>{
+    const dx=Math.cos(b.angulo*Math.PI/180);
+    const alcance=b.fileiras.some(f=>!f[0].rA || !f.at(-1).rE)
+      ? Math.hypot(b.ponta,r) : r+Math.max(0,b.ponta-r)*Math.abs(dx);
+    const fim=b.x+b.L*dx;
+    return alcance-Math.min(Math.min(b.x,fim)-x,x+w-Math.max(b.x,fim));
+  }));
   const margem=raio+4;
-  return {...paginar(nos,raio),lados,nos,avisos:alertasNos(projeto),r,x,y,w,h,margem,
+  return {...paginar(nos,raio,bordaX),lados,nos,avisos:alertasNos(projeto),r,x,y,w,h,margem,
     vista:[x-margem,y-margem,w+2*margem,h+2*margem].join(' ')};
 }
 
@@ -73,9 +81,10 @@ function Numeros({dados,ordem,camada}) {
           const lista=ids.filter((f,i)=>!camada || i===camada-1).map(f=>f[j]).sort((a,b)=>a-b);
           if(!lista.length) return null;
           const texto=intervalos(lista);
+          const nivel='N'+intervalos(lista.map(n=>ordem.niveis.get(n)));
           const pc=b.fileiras[camada ? camada-1 : 0][j];
           let meio=(pc.inicio+pc.fim)/2-b.ponta;
-          const largura=Math.min(pc.len*.78,2+texto.length*2.45);
+          const largura=Math.min(pc.len*.78,3+texto.length*2.35+nivel.length*1.65);
           // Desloca o número ao longo da barra quando cair na linha de corte.
           const rad=b.angulo*Math.PI/180, dx=Math.cos(rad), dy=Math.sin(rad);
           const livre=t=>dados.cortesX.every(x=>Math.abs(b.x+dx*t-x)>Math.abs(dx)*largura/2+3)
@@ -87,7 +96,7 @@ function Numeros({dados,ordem,camada}) {
           }
           return <g key={j} transform={`translate(${meio} 0) rotate(${inverter?180:0})`}>
             <rect x={-largura/2} y="-2.5" width={largura} height="5" rx="1" fill="white"/>
-            <text y="1.32" fontSize="3.7" textLength={largura-1} lengthAdjust="spacingAndGlyphs">{texto}</text>
+            <text y="1.24" fontSize="3.6" textLength={largura-1.4} lengthAdjust="spacingAndGlyphs">{texto}<tspan fill="#714011" fontSize="2.8"> {nivel}</tspan></text>
           </g>;
         })}
       </g>;
@@ -184,7 +193,7 @@ export default function Molde({projeto,materiais,fechar}) {
           {Array.from({length:max},(_,i)=><option key={i} value={i+1}>Camada {i+1}</option>)}
         </select></label>}
       {!!folhas.length && <svg className="previa-molde" viewBox={dados.vista}>{desenho}<Divisoes dados={dados}/></svg>}
-      {numerar && <p><b>{ordem.etapas}</b><br/>Siga os números em ordem crescente, da face externa para a interna. Repita a sequência na outra lateral e espelhe as duas. Monte as peças transversais da esquerda para a direita.</p>}
+      {numerar && <p><b>{ordem.etapas}</b><br/>Comece pela esquerda e feche um triângulo por vez. N1 é a face externa, junto ao molde. N2 fica sobre N1 e assim por diante. Encaixe sem cola e confira os níveis antes de colar. Espelhe a segunda lateral. Monte as peças transversais da esquerda para a direita.</p>}
       {!!folhas.length && <p>Use o molde nas duas laterais. {dados.cols} {dados.cols===1?'coluna':'colunas'} × {dados.linhas} {dados.linhas===1?'linha':'linhas'}.
         {folhas.length>1 && ' O tracejado laranja mostra as divisões do papel. Corte uma das folhas pela linha entre as cruzes e alinhe com as cruzes da outra.'}</p>}
       {folhas.length>1 && dados.nosNos && <p>Todas as divisões passam pelo centro dos nós.</p>}
@@ -203,10 +212,15 @@ export default function Molde({projeto,materiais,fechar}) {
             <g transform={`translate(${-fx.de} ${-fy.de})`}>{desenho}</g>
             <Marcas fx={fx} fy={fy}/>
           </svg>
-          <div className="cabecalho-molde"><span>{numerar ? 'Siga a numeração nas duas laterais e espelhe uma delas' : titulo}{folhas.length>1 && ' · Corte entre as cruzes e alinhe as folhas'}</span><Regua/></div>
+          <div className="cabecalho-molde"><span>{numerar ? 'Comece pela esquerda → · N1 junto ao molde, N2 sobre N1' : titulo}{folhas.length>1 && ' · Corte entre as cruzes e alinhe as folhas'}</span><Regua/></div>
           {numerar && fy.tamanho<147 && <div style={{fontSize:'10pt',borderTop:'0.2mm solid #bbb',paddingTop:'2mm'}}>
             <b>Ordem de montagem</b> · {ordem.etapas}
-            <p>Monte cada lateral da face externa para a interna. Use calços onde as peças estiverem em níveis diferentes. Posicione as travessas, o topo e a pista da esquerda para a direita.</p>
+            <p>Feche um triângulo por vez, da esquerda para a direita. Encaixe sem cola, usando calços para reservar os níveis inferiores. Confira os níveis antes de colar. Espelhe a segunda lateral.</p>
+            {fy.tamanho<120 && ordem.triangulos.length<=32 && <div style={{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:'1mm',fontSize:'9pt'}}>
+              {ordem.triangulos.map(([a,b],i)=><div key={a} style={{border:'0.2mm solid #c3c8cf',padding:'1mm',textAlign:'center'}}>
+                Etapa {i+1} · <b>{a===b?a:a+'–'+b}</b>
+              </div>)}
+            </div>}
           </div>}
         </>}
         {!!itens.length && <GuiaCortes itens={itens} palito={projeto.palito} ordem={numerar ? ordem : null}/>}
