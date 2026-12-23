@@ -13,6 +13,13 @@ App web para alunos do ensino médio projetarem pontes de palitos de picolé sem
 - **Lista de materiais**: palitos por tipo de barra, total e peso estimado (com cola).
 - Salva automaticamente no navegador, abre/salva arquivo `.ponte.json` e imprime relatório.
 
+## Nós e diagramas
+Em **Configure o teste**, escolha nós articulados (padrão) ou rígidos. Os apoios mantêm o giro livre. O pórtico plano de Euler–Bernoulli usa duas translações e uma rotação comum por nó, com flexão no plano da lateral. A carga se divide igualmente entre as duas laterais. A análise é linear e considera pequenas deformações.
+
+Após o teste, escolha **Diagrama** no 2D e clique em uma barra para inspecionar A e B. Normal positivo indica tração. O momento positivo traciona a face inferior local. O cortante é a derivada do momento de A para B. Com cargas apenas nos nós, normal e cortante são constantes por barra e o momento varia linearmente. Na treliça articulada só há esforço normal.
+
+A estimativa compara as tensões extremas N/A ± M/W aos limites de tração e compressão, e a compressão axial à carga de Euler simplificada com comprimento efetivo L. Não verifica resistência ao cortante, rigidez real da cola, instabilidade global ou ruptura das ligações. A flecha exibida é a maior descida nos nós.
+
 ## Ligações no desenho automático
 O app centraliza um palito inteiro quando a sobra por ponta está entre o mínimo escolhido (1 mm por padrão) e uma largura de palito. Para distâncias menores usa corte e para distâncias maiores usa emenda. A sobra por ponta é diferente do comprimento de contato na emenda entre dois palitos. O amarelo indica sobra menor que metade da largura. É um alerta geométrico e não mede a área real de cola ou a resistência.
 

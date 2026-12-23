@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Molde from './Molde.jsx';
+import Diagrama, {diagramas,valor} from './Diagrama.jsx';
 import Editor2D from './Editor2D.jsx';
 import { GRUPOS, TIPOS, N_PARA_KGF, analisar, automatico, planoBarra, minimoNo, alertasNos, ensaioFlexao, passoNos, redimensionar, montarProjeto, espacamento, importar, listaMateriais, projetoInicial, comprimento } from './model.js';
 
@@ -56,6 +57,7 @@ export default function App() {
   const [molde, setMolde] = useState(false);
   const [selecao, setSelecao] = useState(null);
   const [colorir, setColorir] = useState(true);
+  const [grafico,setGrafico] = useState('');
   const [mostrarValores, setMostrarValores] = useState(false);
   const [documento, setDocumento] = useState(0);
   const [layout, setLayout] = useState('2d');
@@ -85,6 +87,7 @@ export default function App() {
     setProjeto(p => automatico(p, campos));
     setSelecao(null);
   };
+  useEffect(()=>{setGrafico('');},[documento]);
   const revelar = livre || testado === projeto;
   const analise = useMemo(() => revelar ? analisar(projeto) : { ok: false }, [projeto, revelar]);
   const materiais = useMemo(() => listaMateriais(projeto), [projeto]);
@@ -142,6 +145,7 @@ export default function App() {
   const imagem3D = () => canvasRef.current && baixar(canvasRef.current.toDataURL('image/png'), `${projeto.nome || 'ponte'}-3d.png`);
   const novo = () => {
     guardarOutro(null);
+    setGrafico('');
     setProjeto(projetoInicial());
     setDocumento(i => i+1);
     setLivre(false);
@@ -158,7 +162,7 @@ export default function App() {
   const porId = Object.fromEntries(projeto.nos.map((n) => [n.id, n]));
 
   return (
-    <div className={`app layout-${layout}`}>
+    <div className="app">
       <header>
         <div className="marca">
           <span className="logo">⟁</span>
@@ -251,6 +255,13 @@ export default function App() {
 
         <section>
           <h2>3. Configure o teste</h2>
+          <label className="campo"><span>Nós</span>
+            <select value={projeto.opcoes.ligacoes ?? 'articuladas'} onChange={e=>set('opcoes','ligacoes',e.target.value)}>
+              <option value="articuladas">Articulados</option>
+              <option value="rigidas">Rígidos</option>
+            </select>
+          </label>
+          <p className="nota">{projeto.opcoes.ligacoes==='rigidas'?'As barras giram juntas no nó e transmitem momentos. Os apoios continuam livres para girar.':'As barras podem girar entre si. Só transmitem tração ou compressão.'}</p>
           <Num rotulo="Carga total" valor={Number(kg(projeto.carga.total))} onChange={(v) => set('carga', 'total', v / N_PARA_KGF)} min={0} passo={0.5} unidade="kgf" />
           <label className="campo">
             <span>Aplicação</span>
@@ -275,18 +286,27 @@ export default function App() {
       </aside>
 
       <main>
-        <div className="seletor-vista">
-          {[['ambos', '2D + 3D'], ['2d', 'Só desenho 2D'], ['3d', 'Só 3D']].map(([k, v]) => (
-            <button key={k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{v}</button>
+        <div className="seletor-vista" role="group" aria-label="Visualização da ponte">
+          {[['2d', '2D'], ['3d', '3D']].map(([k, v]) => (
+            <button key={k} aria-pressed={layout === k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{v}</button>
           ))}
           {analise.ok && <>
+          {layout==='2d' && <label className="campo"><span>Diagrama</span>
+            <select value={grafico} onChange={e=>{setGrafico(e.target.value);setAba('resultados');}}>
+              <option value="">Desenho da ponte</option>
+              {Object.entries(diagramas).map(([k,v])=><option key={k} value={k}>{v} ({k})</option>)}
+            </select>
+          </label>}
           <span className="sep" />
+          {(layout==='3d'||!grafico) && <>
           <label className="check"><input type="checkbox" checked={colorir} onChange={(e) => setColorir(e.target.checked)} /> Cores de tração/compressão</label>
-          <label className="check"><input type="checkbox" checked={mostrarValores} onChange={(e) => setMostrarValores(e.target.checked)} /> Mostrar esforços (kgf)</label></>}
+          {layout === '2d' && <label className="check"><input type="checkbox" checked={mostrarValores} onChange={(e) => setMostrarValores(e.target.checked)} /> Mostrar normal (kgf)</label>}</>}</>}
         </div>
-        {layout !== '3d' && (
+        {layout === '2d' ? (
           <div className="painel painel-2d">
-            <h3>Elevação de uma treliça lateral</h3>
+            {analise.ok && grafico ? <Diagrama projeto={projeto} analise={analise} tipo={grafico}
+              selecao={selecao} selecionar={id=>{setSelecao(id);setAba('resultados');}} /> : <>
+            <h3>Elevação de uma lateral</h3>
             <Editor2D
               key={documento + "/" + g.paineis}
               projeto={projeto}
@@ -296,10 +316,9 @@ export default function App() {
               setSelecao={id => { setSelecao(id); if (id) setAba('resultados'); }}
               colorir={colorir && analise.ok}
               mostrarValores={mostrarValores}
-            />
+            /></>}
           </div>
-        )}
-        {layout !== '2d' && (
+        ) : (
           <div className="painel painel-3d">
             <h3>Modelo 3D <small>arraste para girar · roda do mouse para zoom · botão direito para mover</small></h3>
             <div className="canvas3d">
@@ -313,7 +332,7 @@ export default function App() {
 
       <aside className="direita">
         <div className="abas">
-          {[['resultados', revelar ? 'Resultados' : 'Montagem'], ['materiais', 'Materiais'], ['ajuda', 'Como usar']].map(([k, v]) => (
+          {[['resultados', revelar ? 'Resultados' : 'Montagem'], ['materiais', 'Materiais']].map(([k, v]) => (
             <button key={k} className={aba === k ? 'ativo' : ''} onClick={() => setAba(k)}>{v}</button>
           ))}
         </div>
@@ -338,7 +357,7 @@ export default function App() {
                 <div className={`cartao ${analise.maxUso > 1 ? 'ruim' : 'bom'}`}>
                   <small>Carga de ruptura estimada</small>
                   <b>{kg(analise.cargaRuptura)} kgf</b>
-                  <span>{analise.maxUso > 1 ? 'A carga de teste rompe a ponte!' : `Carga de teste usa ${(analise.maxUso * 100).toFixed(0)}% da capacidade`}</span>
+                  <span>{analise.maxUso > 1 ? 'A carga de teste supera o limite estimado.' : `Carga de teste usa ${(analise.maxUso * 100).toFixed(0)}% da capacidade`}</span>
                 </div>
                 <div className="cartao">
                   <small>Peso estimado</small>
@@ -353,7 +372,7 @@ export default function App() {
                 <div className="cartao">
                   <small>Flecha no teste</small>
                   <b>{analise.flecha.toFixed(2)} mm</b>
-                  <span>deslocamento vertical máximo</span>
+                  <span>máximo para baixo nos nós</span>
                 </div>
                 {analise.critica && (
                   <div className="cartao largo">
@@ -367,7 +386,7 @@ export default function App() {
               </div>
             )}
 
-            {analise.ok && <p className="nota">Estimativa para comparar projetos. O cálculo idealiza as ligações e não avalia a resistência individual das emendas. Na montagem real, a área de colagem pode reduzir o vão e a resistência.</p>}
+            {analise.ok && <p className="nota">Estimativa para comparar projetos. {analise.rigido?'Pórtico plano com flexão e esforço normal. Flambagem estimada com o comprimento da barra. A resistência ao cortante não é verificada.':'Treliça articulada.'} A resistência da cola não é verificada. Na montagem real, a área de colagem pode reduzir o vão e a resistência.</p>}
             <section className="selecionada">
               <h2>Barra selecionada</h2>
               {!barraSel ? (
@@ -386,8 +405,12 @@ export default function App() {
                       <tr><td>Palitos (por treliça)</td><td>{planoBarra(comprimento(porId[barraSel.a],porId[barraSel.b]),projeto.palito,barraSel.camadas).quantidade}</td></tr>
                       {resSel && (
                         <>
-                          <tr><td>Esforço</td><td className={resSel.tracao ? 'tr' : 'co'}>{resSel.tracao ? 'Tração' : 'Compressão'} {kg(Math.abs(resSel.N))} kgf</td></tr>
-                          <tr><td>Resiste até</td><td>{kg(resSel.capacidade)} kgf ({resSel.modo})</td></tr>
+                          <tr><td>Sentido A → B</td><td>{barraSel.a} → {barraSel.b}</td></tr>
+                          <tr><td>Normal</td><td>{valor(resSel.N,'N')} kgf</td></tr>
+                          <tr><td>Cortante</td><td>{valor(resSel.V,'V')} kgf</td></tr>
+                          <tr><td>Momento em A</td><td>{valor(resSel.Ma,'M')} kgf·cm</td></tr>
+                          <tr><td>Momento em B</td><td>{valor(resSel.Mb,'M')} kgf·cm</td></tr>
+                          <tr><td>Limite axial isolado</td><td>{kg(resSel.capacidade)} kgf</td></tr>
                           <tr><td>Uso</td><td><Medidor v={resSel.uso} /></td></tr>
                         </>
                       )}
@@ -403,7 +426,6 @@ export default function App() {
         )}
 
         {aba === 'materiais' && <Materiais materiais={materiais} projeto={projeto} />}
-        {aba === 'ajuda' && <Ajuda />}
       </aside>
 
       {molde && <Molde projeto={projeto} materiais={materiais} fechar={() => setMolde(false)} />}
@@ -512,26 +534,6 @@ function Materiais({ materiais, projeto }) {
   );
 }
 
-function Ajuda() {
-  return (
-    <section className="ajuda">
-      <h2>Como usar</h2>
-      <ol>
-        <li>Escolha o desenho livre por ângulo ou o automático por tipo de treliça e dimensões. Na emenda, os palitos ficam lado a lado com as faces largas em contato. A sobreposição é descontada do comprimento montado.</li>
-        <li>Em <b>+ Barra</b>, escolha um ponto e clique na direção desejada ou informe o ângulo. O último ponto inicia a próxima barra. Use Esc para soltar. Os cruzamentos sem nó não são colados. Um quadrado articulado pode se deformar mesmo com todos os lados completos. A análise verifica a estabilidade. Use Apagar para desfazer ligações.</li>
-        <li>Em Desafio, monte primeiro e pressione <b>Testar ponte</b>. Cada alteração oculta a estimativa até o próximo teste.</li>
-        <li><b>Defina as camadas</b> de palitos de cada tipo de barra. Mais camadas = barra mais forte e mais pesada.</li>
-        <li><b>Veja os resultados:</b> azul é tração, vermelho é compressão. Barras comprimidas e longas podem <i>flambar</i> (envergar).</li>
-        <li><b>Otimize:</b> busque a maior <i>eficiência</i> (carga ÷ peso), reforçando só as barras críticas.</li>
-        <li><b>Salve o arquivo</b> e imprima o relatório com a lista de palitos para a construção.</li>
-      </ol>
-      <h3>Conceitos</h3>
-      <p><b>Banzos</b> são as barras de cima e de baixo; <b>montantes</b> são verticais; <b>diagonais</b> ligam os banzos. <b>Transversinas</b> ligam as duas treliças e seguram a pista.</p>
-      <p>O cálculo trata a ponte como treliça ideal (nós articulados, cargas só nos nós) e é uma estimativa para comparar soluções. A ponte real costuma romper antes, nas colagens.</p>
-    </section>
-  );
-}
-
 function Relatorio({ projeto, analise, materiais, eficiencia }) {
   const kg = (N) => (N * N_PARA_KGF).toFixed(1);
   const g = projeto.geometria;
@@ -558,9 +560,10 @@ function Relatorio({ projeto, analise, materiais, eficiencia }) {
       </table>
       {analise.ok && (
         <>
-          <h2>Barras de uma treliça lateral</h2>
+          <h2>Esforços por lateral · Nós {analise.rigido?'rígidos':'articulados'}</h2>
+          <p>Normal e cortante em kgf. Momentos em kgf·cm. A → B é o sentido local da barra. A estimativa não verifica ruptura por cisalhamento ou falha nas colagens.</p>
           <table>
-            <thead><tr><th>Barra</th><th>Tipo</th><th>Comp. (mm)</th><th>Camadas</th><th>Esforço (kgf)</th><th>Capacidade (kgf)</th><th>Uso</th></tr></thead>
+            <thead><tr><th>Barra</th><th>Tipo</th><th>Comp. (mm)</th><th>Camadas</th><th>A → B</th><th>N</th><th>V</th><th>M A</th><th>M B</th><th>Uso</th></tr></thead>
             <tbody>
               {projeto.barras.map((b) => {
                 const r = analise.barras[b.id];
@@ -568,12 +571,16 @@ function Relatorio({ projeto, analise, materiais, eficiencia }) {
                 return (
                   <tr key={b.id}>
                     <td>{b.id}</td><td>{GRUPOS[b.grupo]?.nome}</td><td>{r.L.toFixed(0)}</td><td>{b.camadas}</td>
-                    <td>{r.tracao ? 'T' : 'C'} {kg(Math.abs(r.N))}</td><td>{kg(r.capacidade)}</td><td>{(r.uso * 100).toFixed(0)}%</td>
+                    <td>{b.a} → {b.b}</td><td>{valor(r.N,'N')}</td><td>{valor(r.V,'V')}</td><td>{valor(r.Ma,'M')}</td><td>{valor(r.Mb,'M')}</td><td>{(r.uso * 100).toFixed(0)}%</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          <div className="diagramas-impressos">
+            <h2>Diagramas de uma lateral · Nós {analise.rigido?'rígidos':'articulados'}</h2>
+            {Object.keys(diagramas).map(tipo=><Diagrama key={tipo} tipo={tipo} projeto={projeto} analise={analise} />)}
+          </div>
         </>
       )}
     </div>

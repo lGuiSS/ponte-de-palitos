@@ -19,7 +19,7 @@ export const TIPOS = {
 export const PADRAO = {
   geometria: { tipo: 'warren', paineis: 4 },
   camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
-  opcoes: { travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
+  opcoes: { ligacoes: 'articuladas', travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
   palito: { comprimento: 100, largura: 10, espessura: 2, densidade: 0.6 },
   material: { E: 8000, ft: 10, fc: 8 },
   carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
@@ -204,7 +204,7 @@ export function secao(barra, palito) {
   const t = palito.espessura * barra.camadas; // fora do plano (palitos colados lado a lado)
   const A = b * t;
   const I = Math.min((t * b ** 3) / 12, (b * t ** 3) / 12);
-  return { A, I, b, t };
+  return { A, I, Iplano:t*b**3/12, b, t };
 }
 
 // Os apoios e as cargas seguem o tabuleiro, mesmo com barras abaixo dele.
@@ -269,7 +269,38 @@ function resolverSistema(K, F) {
   return x;
 }
 
-/** Análise linear de treliça plana pelo método da rigidez. */
+// Pórtico de Euler-Bernoulli. Cada nó rígido compartilha uma rotação
+// entre as barras incidentes. Ambos os apoios permitem o giro.
+const produto = (v,u) => v.reduce((s,x,i)=>s+x*u[i],0);
+function elemento(b, A, B, idx, gl, palito, E) {
+  const L = comprimento(A,B);
+  const c = (B.x-A.x)/L, s = (B.y-A.y)/L;
+  const sec = secao(b,palito);
+  const dofs = [b.a,b.b].flatMap(id=>Array.from({length:gl},(_,i)=>gl*idx[id]+i));
+  const axial = gl===3 ? [-c,-s,0,c,s,0] : [-c,-s,c,s];
+  const k = E*sec.A/L;
+  const K = axial.map(x=>axial.map(y=>k*x*y));
+  // Rotações relativas à corda deformada. Matriz local EI/L [[4,2],[2,4]].
+  const ra = [-s/L,c/L,1,s/L,-c/L,0];
+  const rb = [-s/L,c/L,0,s/L,-c/L,1];
+  const f = 2*E*sec.Iplano/L;
+  if (gl===3) {
+    for (let i=0;i<6;i++) for (let j=0;j<6;j++)
+      K[i][j] += f*(ra[i]*(2*ra[j]+rb[j])+rb[i]*(ra[j]+2*rb[j]));
+  }
+  function esforcos(u) {
+    const d = dofs.map(i=>u[i]);
+    const N = k*produto(axial,d);
+    const a = gl===3 ? produto(ra,d) : 0;
+    const z = gl===3 ? produto(rb,d) : 0;
+    // Momentos internos em N·mm, positivos quando tracionam a face inferior local.
+    const Ma = -f*(2*a+z), Mb = f*(a+2*z);
+    return {N,Ma,Mb,V:(Mb-Ma)/L};
+  }
+  return {b,L,sec,dofs,K,esforcos};
+}
+
+/** Análise linear de uma lateral sob cargas nodais. */
 export function analisar(projeto) {
   const { nos, barras, palito, material, carga } = projeto;
   const res = { ok: false, msg: '', esforcos: {}, deslocamentos: {}, reacoes: {}, barras: {} };
@@ -279,9 +310,11 @@ export function analisar(projeto) {
   if (!ap) return { ...res, msg: 'Defina pelo menos dois nós na base para os apoios.' };
   const idx = Object.fromEntries(nos.map((n, i) => [n.id, i]));
   const porId = Object.fromEntries(nos.map((n) => [n.id, n]));
-  const ndof = nos.length * 2;
+  const rigido = projeto.opcoes.ligacoes === 'rigidas';
+  const gl = rigido ? 3 : 2;
+  const ndof = nos.length * gl;
   const grauLib = 2 * nos.length - 3;
-  if (barras.length < grauLib)
+  if (!rigido && barras.length < grauLib)
     return {
       ...res,
       msg: `Estrutura instável: tem ${barras.length} barras, mas precisa de pelo menos ${grauLib} (2·nós − 3). Adicione barras para formar triângulos.`,
@@ -294,51 +327,54 @@ export function analisar(projeto) {
     if (!A || !B) continue;
     const L = comprimento(A, B);
     if (L < 1e-6) continue;
-    const c = (B.x - A.x) / L;
-    const s = (B.y - A.y) / L;
-    const { A: area } = secao(b, palito);
-    const k = (material.E * area) / L;
-    const dofs = [2 * idx[b.a], 2 * idx[b.a] + 1, 2 * idx[b.b], 2 * idx[b.b] + 1];
-    const v = [-c, -s, c, s];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) K[dofs[i]][dofs[j]] += k * v[i] * v[j];
-    info.push({ b, L, v, dofs, k });
+    const el = elemento(b,A,B,idx,gl,palito,material.E);
+    el.dofs.forEach((i,r)=>el.dofs.forEach((j,c)=>{ K[i][j]+=el.K[r][c]; }));
+    info.push(el);
   }
   const F = new Array(ndof).fill(0);
   const cargas = cargasNodais(nos, carga);
-  for (const [id, P] of Object.entries(cargas)) F[2 * idx[id] + 1] -= P;
-  const presos = new Set([2 * idx[ap.fixo], 2 * idx[ap.fixo] + 1, 2 * idx[ap.movel] + 1]);
+  for (const [id,P] of Object.entries(cargas)) F[gl*idx[id]+1] -= P;
+  const presos = new Set([gl*idx[ap.fixo], gl*idx[ap.fixo]+1, gl*idx[ap.movel]+1]);
   const livres = [...Array(ndof).keys()].filter((d) => !presos.has(d));
-  const Kr = livres.map((i) => livres.map((j) => K[i][j]));
-  const Fr = livres.map((i) => F[i]);
-  const ur = resolverSistema(Kr, Fr);
-  if (!ur)
-    return {
-      ...res,
-      msg: 'Estrutura instável (mecanismo): algum trecho pode se mover sem deformar as barras. Verifique se tudo está triangulado e se não há nós soltos.',
-    };
+  // Equilibrar as escalas de translações (mm) e rotações (rad).
+  const escala = livres.map(i=>Math.sqrt(K[i][i]));
+  const instavel = {...res,msg:rigido
+    ? 'Pórtico instável. Verifique se há nós soltos ou partes desconectadas dos apoios.'
+    : 'Treliça instável. Confira a triangulação e os nós soltos.'};
+  if (escala.some(x=>!(x>0))) return instavel;
+  const Kr = livres.map((i,r)=>livres.map((j,c)=>K[i][j]/(escala[r]*escala[c])));
+  const Fr = livres.map((i,r)=>F[i]/escala[r]);
+  const ur = resolverSistema(Kr,Fr);
+  if (!ur) return instavel;
   const u = new Array(ndof).fill(0);
-  livres.forEach((d, i) => (u[d] = ur[i]));
+  livres.forEach((d, i) => (u[d] = ur[i]/escala[i]));
   let maxUso = 0;
   let critica = null;
-  for (const { b, L, v, dofs, k } of info) {
-    let along = 0;
-    for (let i = 0; i < 4; i++) along += v[i] * u[dofs[i]];
-    const N = k * along; // + tração, − compressão
-    const { A, I } = secao(b, palito);
-    const capT = material.ft * A;
-    const capEuler = (Math.PI ** 2 * material.E * I) / (L * L);
-    const capC = Math.min(material.fc * A, capEuler);
-    const tracao = N >= 0;
-    const capacidade = tracao ? capT : capC;
-    const uso = Math.abs(N) / capacidade;
-    const modo = tracao ? 'tração' : capEuler < material.fc * A ? 'flambagem' : 'esmagamento';
-    res.barras[b.id] = { N, L, A, I, capacidade, uso, modo, tracao };
+  for (const { b,L,sec,esforcos } of info) {
+    const { N,V,Ma,Mb } = esforcos(u);
+    const { A,I,Iplano } = sec;
+    const capEuler = Math.PI**2*material.E*I/L**2;
+    const tracao = N>=0;
+    const capacidade = tracao ? material.ft*A : Math.min(material.fc*A,capEuler);
+    // Tensões extremas N/A ± M/W. Com cargas apenas nos nós, M é linear.
+    const flexao = Math.max(Math.abs(Ma),Math.abs(Mb))*sec.b/(2*Iplano);
+    const usoT = (N/A+flexao)/material.ft;
+    const usoC = (-N/A+flexao)/material.fc;
+    const usoE = -N/capEuler; // flambagem simplificada, comprimento efetivo L
+    const uso = Math.max(usoT,usoC,usoE);
+    const modo = uso===usoE ? 'flambagem' : (uso===usoT ? 'tração' : 'esmagamento')+
+      (flexao>1e-8 ? ' com flexão' : '');
+    res.barras[b.id] = {N,V,Ma,Mb,L,A,I,Iplano,capacidade,uso,modo,tracao};
     if (uso > maxUso) {
       maxUso = uso;
       critica = b.id;
     }
   }
-  for (const n of nos) res.deslocamentos[n.id] = { x: u[2 * idx[n.id]], y: u[2 * idx[n.id] + 1] };
+  for (const n of nos) {
+    const i = gl*idx[n.id];
+    res.deslocamentos[n.id] = {x:u[i],y:u[i+1],rotacao:rigido ? u[i+2] : null};
+  }
+  if (!(maxUso>0)) return {...res,msg:'A carga atua diretamente nos apoios. Inclua um ponto de carga interno.'};
   // reações por equilíbrio global
   const totalP = Object.values(cargas).reduce((a, b) => a + b, 0);
   const xa = porId[ap.fixo].x;
@@ -349,7 +385,7 @@ export function analisar(projeto) {
   const flecha = Math.max(0, ...Object.values(res.deslocamentos).map((d) => -d.y));
   return {
     ...res,
-    ok: true,
+    ok: true, rigido,
     maxUso,
     critica,
     flecha,
