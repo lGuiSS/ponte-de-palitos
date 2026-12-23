@@ -58,8 +58,14 @@ export function referencia(tipo, geo = { vao:600, altura:120, paineis:6 }, camad
   // Com 6 painéis, os nós do topo se deslocam para encurtar os banzos inclinados.
   // Com 7, as extremidades usam triângulos de semibase 30 e altura 40.
   const base7=[0,60,150,230,310,390,480,540];
+  // Arco com tirante inferior e oito painéis simétricos. Com 540 × 75 mm
+  // e uma camada, os cortes resultam em múltiplos de 5 mm.
+  const modulado=tipo==='arco' && geo.arcoModulado===true && n===8;
+  const baseArco=[0,75,155,235,270,305,385,465,540];
+  const perfilArco=[0,35,60,75,75,75,60,35,0];
+  const base=modulado ? baseArco : curva && n===7 ? base7 : null;
   const inf = [];
-  for (let i = 0; i <= n; i++) inf.push(addNo(curva && n===7 ? L*base7[i]/540 : i*p, 0));
+  for (let i = 0; i <= n; i++) inf.push(addNo(base ? L*base[i]/540 : i*p, 0));
   for (let i = 0; i < n; i++) addBarra(inf[i], inf[i + 1], 'banzo_inf');
 
   if (tipo === 'warren' || tipo === 'warren_m' || curva) {
@@ -101,7 +107,7 @@ export function referencia(tipo, geo = { vao:600, altura:120, paineis:6 }, camad
   } else {
     const alturaEm = (x) => (tipo === 'arco' ? Math.max(H * 0.35, (4 * H * x * (L - x)) / (L * L)) : H);
     const sup = [null];
-    for (let i = 1; i < n; i++) sup.push(addNo(i * p, alturaEm(i * p)));
+    for (let i = 1; i < n; i++) sup.push(addNo(inf[i].x, modulado ? H*perfilArco[i]/75 : alturaEm(inf[i].x)));
     for (let i = 1; i < n - 1; i++) addBarra(sup[i], sup[i + 1], 'banzo_sup');
     addBarra(inf[0], sup[1], 'banzo_sup'); // pernas de extremidade
     addBarra(sup[n - 1], inf[n], 'banzo_sup');
@@ -129,6 +135,7 @@ export function automatico(p, campos = {}) {
       ![vao,altura,largura].every(Number.isFinite) || vao<100 || vao>2000 ||
       altura<20 || altura>600 || largura<30 || largura>400)
     throw Error('Dimensões da treliça inválidas.');
+  if(tipo!=='arco' || paineis!==8) delete g.arcoModulado;
   const desenho = referencia(tipo,g,p.camadas);
   if (p.automatico && tipo === p.geometria.tipo && paineis === p.geometria.paineis) {
     desenho.barras.forEach((b,i) => {

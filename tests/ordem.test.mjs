@@ -65,3 +65,16 @@ for(const paineis of [6,7]){
     paineis===6 ? [[100,95]] : [[100,92],[70,4],[60,8]]);
 }
 console.log('Triângulos, níveis e listas conferidos em',Object.keys(TIPOS).length*10,'configurações e nos dois perfis curvos');
+
+for(const [altura,largura] of [[75,75],[120,70]]){
+  const p=automatico({...PADRAO,versao:2,camadas:Object.fromEntries(Object.keys(PADRAO.camadas).map(c=>[c,1]))},
+    {tipo:'arco',vao:540,altura,largura,paineis:8,arcoModulado:altura===75});
+  assert.deepEqual(importar(JSON.parse(JSON.stringify(p))),p);
+  assert(analisar(p).ok);
+  assert.equal(alertasNos(p).size,0);
+  assert.equal(espacamento(p).alertaTransversal,false);
+  assert.equal(ordemMontagem(p).triangulos.length,14);
+  if(altura===75) assert.deepEqual(listaMateriais(p).cortes.map(c=>[Math.round(c.len*1e6)/1e6,c.qtd]),
+    [[100,76],[85,10],[70,4],[60,8],[45,12]]);
+  assert.equal(automatico(p,{paineis:9}).geometria.arcoModulado,undefined);
+}

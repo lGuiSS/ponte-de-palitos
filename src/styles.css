@@ -150,7 +150,7 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
   :root, body { background:white; }
   .molde, .molde::backdrop { display:none !important; }
   .folhas-molde { display:block; page:gabarito; color:black; }
-  .folha { page:gabarito; width:281mm; height:194mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
+  .folha { page:gabarito; width:282.5mm; height:194mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
   .folha + .folha { break-before:page; }
   .folha svg { display:block; overflow:hidden; }
   .cabecalho-molde { height:11mm; gap:5mm; }

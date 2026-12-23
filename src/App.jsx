@@ -220,6 +220,14 @@ export default function App() {
                 {Object.entries(TIPOS).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
+            {g.tipo==='arco' && <>
+              <label className="check"><input type="checkbox" checked={!!g.arcoModulado}
+                onChange={e=>configurar(e.target.checked ? {arcoModulado:true,paineis:8} : {arcoModulado:false})}/>
+                Arco com 8 painéis de larguras diferentes</label>
+              <p className="nota">{g.arcoModulado
+                ? 'Para cortes em múltiplos de 5 mm, use vão de 540 mm, altura e largura de 75 mm, palitos de 100 × 10 × 2 mm e uma camada por barra. Alterar o número de painéis restaura a parábola.'
+                : 'Para um arco mais alto, experimente 8 painéis, vão de 540 mm, altura de 120 mm e largura de 70 mm.'}</p>
+            </>}
             {g.tipo==='warren_curva' && <p className="nota">Com vão de 540 mm e largura de 85 mm, use 6 painéis e altura de 77 mm para a curva suave ou 7 painéis e 75 mm para a curva mais acentuada.</p>}
             <Num rotulo="Vão" valor={g.vao} min={100} max={2000} unidade="mm" onChange={vao=>configurar({vao})} />
             <Num rotulo="Altura" valor={g.altura} min={20} max={600} unidade="mm" onChange={altura=>configurar({altura})} />

@@ -1,5 +1,5 @@
 // Milímetros no A4 paisagem. Cada divisão repete 3,5 mm de cada lado.
-export const W = 281, H = 170, aba = 3.5;
+export const W = 282.5, H = 170, aba = 3.5;
 const eps = 1e-6;
 
 // Entre soluções com o mesmo número de folhas, equilibra o tamanho dos trechos.
