@@ -1,7 +1,8 @@
 import {FolhaBordas, GuiasBorda, porPagina} from './FolhaBordas.jsx';
 import {medirBordas} from './bordas.js';
 import { FolhaCotada } from './Cotas.jsx';
-import { folhasCotadas } from './angulos.js';
+import FolhaPalitos from './FolhaPalitos.jsx';
+import { folhasCotadas, folhasPalitos } from './angulos.js';
 import Guia3D, {opcoesNos} from './Guia3D.jsx';
 import { espacamento } from './model.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -186,7 +187,7 @@ function FolhaTeste() {
 
 export default function Molde({projeto,materiais,fechar}) {
   const dialogo = useRef(null);
-  const [bordas,setBordas]=useState(false);
+  const [referencia,setReferencia]=useState('palitos');
   const [cotar,setCotar]=useState(false);
   const [eixos,setEixos] = useState(true);
   const [projecao,setProjecao] = useState(true);
@@ -214,8 +215,8 @@ export default function Molde({projeto,materiais,fechar}) {
   const saida = teste ? folhaCalibrada() : papel;
   const dados = useMemo(()=>mapa(projeto,papel),[projeto,papel]);
   const max = Math.max(...dados.lados.map(b=>b.fileiras.length));
-  const pelasBordas=cotar && bordas && projeto.barras.length>0;
-  const Referencia=pelasBordas ? FolhaBordas : FolhaCotada;
+  const pelasBordas=cotar && referencia==='bordas' && projeto.barras.length>0;
+  const Referencia=pelasBordas ? FolhaBordas : referencia==='nos' ? FolhaCotada : FolhaPalitos;
   const tamanho=pelasBordas ? porPagina : 1;
   const desenho = <><Lateral {...{dados,eixos,projecao,camada}} />
     {pelasBordas && <GuiasBorda dados={medirBordas(projeto)}/>}
@@ -225,7 +226,7 @@ export default function Molde({projeto,materiais,fechar}) {
   const lista = numerar ? numerarCortes(materiais.cortes,ordem) : materiais.cortes;
   const paginas = bloqueado ? [] : distribuirGuias(folhas,cortes ? lista : []);
   if(incluir3D && !bloqueado) paginas.splice(folhas.length,0,{vista3d:true,itens:[]});
-  const qtdCotas=useMemo(()=>!cotar ? 0 : pelasBordas ? Math.ceil(projeto.barras.length/porPagina) : folhasCotadas(projeto),[cotar,pelasBordas,projeto]);
+  const qtdCotas=useMemo(()=>!cotar ? 0 : pelasBordas ? Math.ceil(projeto.barras.length/porPagina) : referencia==='nos' ? folhasCotadas(projeto) : folhasPalitos(projeto),[cotar,pelasBordas,referencia,projeto]);
   if(cotar && !bloqueado) paginas.unshift(...Array.from({length:qtdCotas},(_,i)=>({inicio:i*tamanho,itens:[]})));
   const total = paginas.length;
   const titulo = [eixos && 'Eixos',projecao && (camada ? 'Projeção da camada '+camada : 'Projeção de todas as camadas')].filter(Boolean).join(' · ');
@@ -245,12 +246,13 @@ export default function Molde({projeto,materiais,fechar}) {
       </div>
       {cotar && <>
         <label className="campo">Referência das cotas
-          <select value={bordas?'bordas':'nos'} onChange={e=>setBordas(e.target.value==='bordas')}>
-            <option value="nos">Comprimentos e ângulos</option>
+          <select value={referencia} onChange={e=>setReferencia(e.target.value)}>
+            <option value="palitos">Tamanho dos palitos e ângulos</option>
+            <option value="nos">Distância entre nós e ângulos</option>
             <option value="bordas">Coordenadas das bordas</option>
           </select>
         </label>
-        <p>{pelasBordas ? 'Trace as linhas laranja pelas coordenadas da tabela. Prolongue cada linha para enxergar o alinhamento depois de colocar o palito.' : 'Vista completa em A4 com o comprimento das barras, de centro a centro dos nós, e os ângulos entre elas.'} O desenho é reduzido.</p>
+        <p>{pelasBordas ? 'Trace as linhas laranja pelas coordenadas da tabela. Prolongue cada linha para enxergar o alinhamento depois de colocar o palito.' : referencia==='palitos' ? 'Vista completa em A4 com o comprimento de cada palito de ponta a ponta, a largura, as sobreposições e os ângulos.' : 'Vista completa em A4 com o comprimento das barras, de centro a centro dos nós, e os ângulos entre elas.'} O desenho é reduzido.</p>
         <div className="previa-cotada">{Array.from({length:qtdCotas},(_,i)=><Referencia key={i} projeto={projeto} inicio={i*tamanho}/>)}</div>
       </>}
       {incluir3D && <label className="campo">Ampliar ligação

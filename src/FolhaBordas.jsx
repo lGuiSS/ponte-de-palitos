@@ -1,4 +1,4 @@
-import {medirBordas} from './bordas.js';
+import {contornoBarra, giroBarra, medirBordas} from './bordas.js';
 import {espacamento} from './model.js';
 
 const mm=v=>String(+v.toFixed(2)).replace('.',',');
@@ -40,14 +40,8 @@ export function FolhaBordas({projeto,inicio=0}) {
       <path d={`M${x} ${y}V75 M${xx} ${y}V75 M${x} 73H${xx} M${x} ${y}H${x-11} M${x} ${yy}H${x-11} M${x-9} ${y}V${yy}`}/>
     </g>
     <g transform={`translate(${X(0)} ${Y(0)}) scale(${k})`}>
-      {barras.map(b=>{
-        const a=-b.ponta,z=b.L+b.ponta;
-        const i=b.esquerda?a+r:a,j=b.direita?z-r:z;
-        const arco=`A${r} ${r} 0 0 1`;
-        return <path key={b.id} transform={`translate(${b.a.x} ${-b.a.y}) rotate(${Math.atan2(-b.v,b.u)*180/Math.PI})`}
-          d={`M${i} ${-r}H${j} ${b.direita?arco+' '+j+' '+r:'V'+r}H${i} ${b.esquerda?arco+' '+i+' '+(-r):''}Z`}
-          fill="none" stroke={tinta} strokeWidth={.24/k}/>;
-      })}
+      {barras.map(b=><path key={b.id} transform={giroBarra(b)} d={contornoBarra(b,r)}
+        fill="none" stroke={tinta} strokeWidth={.24/k}/>)}
       <GuiasBorda dados={dados} escala={k}/>
     </g>
     <g textAnchor="middle" fontWeight="bold">

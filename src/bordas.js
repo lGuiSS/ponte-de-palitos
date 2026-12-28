@@ -1,5 +1,14 @@
 import { planoBarra, comprimento } from './model.js';
 
+// Contorno da barra em coordenadas locais, com as pontas redondas ou retas.
+export function contornoBarra(b,r) {
+  const a=-b.ponta,z=b.L+b.ponta;
+  const i=b.esquerda?a+r:a,j=b.direita?z-r:z;
+  const arco=`A${r} ${r} 0 0 1`;
+  return `M${i} ${-r}H${j} ${b.direita?arco+' '+j+' '+r:'V'+r}H${i} ${b.esquerda?arco+' '+i+' '+(-r):''}Z`;
+}
+export const giroBarra = b => `translate(${b.a.x} ${-b.a.y}) rotate(${Math.atan2(-b.v,b.u)*180/Math.PI})`;
+
 // Origem no canto inferior esquerdo do retângulo que envolve a lateral.
 // Os limites incluem o avanço real, as pontas redondas e os cantos retos.
 export function medirBordas(projeto) {
@@ -29,7 +38,7 @@ export function medirBordas(projeto) {
     const lado=r*s;
     const A=local(ini,lado),B=local(fim,lado);
     const troca=Math.abs(u)<1e-7 ? v<0 : u<0;
-    return {id:b.id,a,z,L,u,v,local,ponta,total,ini,fim,lado,
+    return {id:b.id,a,z,L,u,v,local,ponta,total,emenda:fileiras[0].length>1,ini,fim,lado,
       esquerda:fileiras.some(f=>f[0].rA),direita:fileiras.some(f=>f.at(-1).rE),
       A:troca?B:A,B:troca?A:B};
   });
