@@ -291,7 +291,10 @@ export default function Molde({projeto,materiais,fechar}) {
       <button className="ativo" disabled={!total || bloqueado || !linhaValida} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : bloqueado ? 'Confira as divisões acima' : 'Escolha o que imprimir'}</button>
     </dialog>
     <style>{`@page gabarito { margin:${saida.margemY}mm ${saida.margemX}mm; }
-      .folha { width:${saida.largura}mm; height:${saida.altura}mm; zoom:${saida.fator}; }`}</style>
+      .folha { width:${saida.largura}mm; height:${saida.altura}mm; zoom:${saida.fator}; }
+      /* Extensões do navegador acrescentam elementos à página. Fora da página
+         "gabarito", até um elemento vazio cria uma folha em branco no final. */
+      @media print { html { page:gabarito; } html>:not(head,body), body>:not(#root) { display:none !important; } }`}</style>
     <div className="folhas-molde">
       {teste ? <FolhaTeste/> : paginas.map(({i,j,fx,fy,itens,vista3d,inicio},idx)=><div className="folha" key={idx}>
         <div className="cabecalho-molde"><b>{projeto.nome} · {inicio!=null ? 'Vista lateral cotada' : vista3d ? 'Montagem 3D' : fx ? 'Lateral 1:1' : 'Cortes da ponte completa'}</b>
