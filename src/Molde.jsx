@@ -4,14 +4,16 @@ import { FolhaCotada, nosPorFolha } from './Cotas.jsx';
 import Guia3D, {opcoesNos} from './Guia3D.jsx';
 import { espacamento } from './model.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { comprimento, planoBarra, alertasNos } from './model.js';
 
 import { ordemMontagem, numerarCortes, intervalos } from './ordem.js';
 import { aba, paginar, distribuirGuias } from './paginacao.js';
+import { LINHA, MIN, MAX, medidaValida, folhaCalibrada, lerMedida, guardarMedida } from './escala.js';
 
 const medida = mm => mm.toFixed(1).replace('.',',');
 
-function mapa(projeto) {
+function mapa(projeto,papel) {
   const {nos,barras,palito} = projeto;
   const pontos = Object.fromEntries(nos.map(n=>[n.id,n]));
   const xs = nos.map(n=>n.x), ys = nos.map(n=>-n.y);
@@ -36,7 +38,7 @@ function mapa(projeto) {
     return alcance-Math.min(Math.min(b.x,fim)-x,x+w-Math.max(b.x,fim));
   }));
   const margem=raio+4;
-  return {...paginar(nos,raio,bordaX),lados,nos,avisos:alertasNos(projeto),r,x,y,w,h,margem,
+  return {...paginar(nos,raio,bordaX,papel.largura,papel.util),lados,nos,avisos:alertasNos(projeto),r,x,y,w,h,margem,
     vista:[x-margem,y-margem,w+2*margem,h+2*margem].join(' ')};
 }
 
@@ -163,6 +165,24 @@ function GuiaCortes({itens,palito,ordem}) {
   </>;
 }
 
+function FolhaTeste() {
+  return <div className="folha">
+    <div className="cabecalho-molde"><b>Teste de escala da impressora</b><span>A4 na horizontal</span></div>
+    <svg style={{margin:'25mm auto 12mm'}} width={LINHA+10+'mm'} height="16mm" viewBox={`-5 0 ${LINHA+10} 16`}>
+      <g stroke="black" strokeWidth=".25">
+        <path d={`M0 8H${LINHA}`}/>
+        {Array.from({length:LINHA/10+1},(_,i)=><path key={i} d={`M${i*10} ${i%5?6:3}V8`}/>)}
+        <path d={`M0 3V13 M${LINHA} 3V13`}/>
+      </g>
+    </svg>
+    <div style={{fontSize:'12pt',lineHeight:1.6}}>
+      <p>Meça com uma régua a distância entre os dois traços das extremidades.</p>
+      <p>Digite o valor no campo <b>Linha de teste no papel</b>, em Imprimir molde. O valor correto é {LINHA} mm.</p>
+      <p>Imprima os moldes na mesma impressora e com as mesmas opções usadas nesta folha.</p>
+    </div>
+  </div>;
+}
+
 export default function Molde({projeto,materiais,fechar}) {
   const dialogo = useRef(null);
   const [bordas,setBordas]=useState(true);
@@ -181,7 +201,17 @@ export default function Molde({projeto,materiais,fechar}) {
   const [aceita,setAceita] = useState(false);
   const [camada,setCamada] = useState(0);
   useEffect(()=>{dialogo.current.showModal();},[]);
-  const dados = useMemo(()=>mapa(projeto),[projeto]);
+  const [linha,setLinha] = useState(()=>String(lerMedida()));
+  const linhaValida = linha!=='' && medidaValida(Number(linha));
+  const papel = useMemo(()=>folhaCalibrada(linhaValida ? Number(linha) : LINHA),[linha,linhaValida]);
+  const [teste,setTeste] = useState(false);
+  const imprimirTeste = () => {
+    window.addEventListener('afterprint',()=>setTeste(false),{once:true});
+    flushSync(()=>setTeste(true));
+    window.print();
+  };
+  const saida = teste ? folhaCalibrada() : papel;
+  const dados = useMemo(()=>mapa(projeto,papel),[projeto,papel]);
   const max = Math.max(...dados.lados.map(b=>b.fileiras.length));
   const pelasBordas=cotar && bordas && projeto.barras.length>0;
   const Referencia=pelasBordas ? FolhaBordas : FolhaCotada;
@@ -244,13 +274,28 @@ export default function Molde({projeto,materiais,fechar}) {
       {folhas.length>1 && dados.nosNos && <p>Todas as divisões passam pelo centro dos nós.</p>}
       {!!folhas.length && !dados.nosNos && <label className="aviso-cola"><input type="checkbox" checked={aceita} onChange={e=>setAceita(e.target.checked)}/> O espaçamento dos nós impede o encaixe em A4 a 100%. Permitir divisões fora dos nós.</label>}
       {cortes && <p>A lista de cortes sai em folhas separadas no final da impressão. As peças da ponte completa são agrupadas por medida e tipo de ponta.</p>}
-      <p>Selecione A4 na horizontal e desative cabeçalhos e rodapés. {(folhas.length>0 || cortes) && 'Use escala de 100% e confira os 50 mm da régua impressa antes de montar.'}</p>
-      <button className="ativo" disabled={!total || bloqueado} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : bloqueado ? 'Confira as divisões acima' : 'Escolha o que imprimir'}</button>
+      <div className="calibracao">
+        <label className="campo"><span>Linha de teste no papel</span>
+          <span className="entrada"><input type="number" min={MIN} max={MAX} step="0.5" value={linha} aria-invalid={!linhaValida}
+            onChange={e=>{
+              setLinha(e.target.value);
+              if(medidaValida(e.target.valueAsNumber)) guardarMedida(e.target.valueAsNumber);
+            }}/><em>mm</em></span>
+        </label>
+        <button type="button" onClick={imprimirTeste}>Imprimir folha de teste</button>
+        <p role="status">{!linhaValida ? `Digite um valor entre ${MIN} e ${MAX} mm. Fora disso, confira as opções de impressão.`
+          : papel.fator===1 ? `Se a régua de 50 mm não sair com 50 mm, imprima a folha de teste, meça a linha de ${LINHA} mm e digite o valor.`
+          : `Esta impressora faz 50 mm saírem com ${medida(50/papel.fator)} mm. O molde será impresso a ${medida(papel.fator*100)}% para compensar.`}</p>
+      </div>
+      <p>Selecione A4 na horizontal e desative cabeçalhos e rodapés. {(folhas.length>0 || cortes) && 'Use escala de 100% (tamanho real), as mesmas opções da folha de teste, e confira os 50 mm da régua impressa antes de montar.'}</p>
+      <button className="ativo" disabled={!total || bloqueado || !linhaValida} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : bloqueado ? 'Confira as divisões acima' : 'Escolha o que imprimir'}</button>
     </dialog>
+    <style>{`@page gabarito { margin:${saida.margemY}mm ${saida.margemX}mm; }
+      .folha { width:${saida.largura}mm; height:${saida.altura}mm; zoom:${saida.fator}; }`}</style>
     <div className="folhas-molde">
-      {paginas.map(({i,j,fx,fy,itens,vista3d,inicio},idx)=><div className="folha" key={idx}>
+      {teste ? <FolhaTeste/> : paginas.map(({i,j,fx,fy,itens,vista3d,inicio},idx)=><div className="folha" key={idx}>
         <div className="cabecalho-molde"><b>{projeto.nome} · {inicio!=null ? 'Vista lateral cotada' : vista3d ? 'Montagem 3D' : fx ? 'Lateral 1:1' : 'Cortes da ponte completa'}</b>
-          <span>{fx && `Linha ${j+1}/${dados.linhas} · Coluna ${i+1}/${dados.cols} · `}Folha {idx+1}/{total}</span>
+          <span>{fx && `Linha ${j+1}/${dados.linhas} · Coluna ${i+1}/${dados.cols} · `}Folha {idx+1}/{total}{papel.fator!==1 && ` · Escala ${medida(papel.fator*100)}%`}</span>
           {!fx && !vista3d && inicio==null && <Regua/>}</div>
         {inicio!=null && <Referencia projeto={projeto} inicio={inicio}/>}
         {vista3d && <Guia3D {...{projeto,alvo,ordem,numerar}}/>}
@@ -260,10 +305,10 @@ export default function Molde({projeto,materiais,fechar}) {
             <Marcas fx={fx} fy={fy}/>
           </svg>
           <div className="cabecalho-molde"><span>{numerar ? 'Comece pela esquerda → · N1 junto ao molde, N2 sobre N1' : titulo}{folhas.length>1 && ' · Corte entre as cruzes e alinhe as folhas'}</span><Regua/></div>
-          {numerar && fy.tamanho<147 && <div style={{fontSize:'10pt',borderTop:'0.2mm solid #bbb',paddingTop:'2mm'}}>
+          {numerar && fy.tamanho<papel.util-23 && <div style={{fontSize:'10pt',borderTop:'0.2mm solid #bbb',paddingTop:'2mm'}}>
             <b>Ordem de montagem</b> · {ordem.etapas}
             <p>Feche um triângulo por vez, da esquerda para a direita. Encaixe sem cola, usando calços para reservar os níveis inferiores. Confira os níveis antes de colar. Espelhe a segunda lateral.</p>
-            {fy.tamanho<120 && ordem.triangulos.length<=32 && <div style={{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:'1mm',fontSize:'9pt'}}>
+            {fy.tamanho<papel.util-50 && ordem.triangulos.length<=32 && <div style={{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:'1mm',fontSize:'9pt'}}>
               {ordem.triangulos.map(([a,b],i)=><div key={a} style={{border:'0.2mm solid #c3c8cf',padding:'1mm',textAlign:'center'}}>
                 Etapa {i+1} · <b>{a===b?a:a+'–'+b}</b>
               </div>)}

@@ -145,14 +145,16 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
 .molde .ativo { width:100%; padding:10px; }
 .previa-molde { max-height:32vh; width:100%; border:1px solid var(--borda); margin-top:8px; }
 .folhas-molde { display:none; }
-@page gabarito { size: A4 landscape; margin:7mm; }
+@page gabarito { size: A4 landscape; }
 @media print {
   :root, body { background:white; }
   .molde, .molde::backdrop { display:none !important; }
   .folhas-molde { display:block; page:gabarito; color:black; }
-  .folha { page:gabarito; width:282.5mm; height:194mm; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
+  /* Largura, altura, margens e zoom vêm da calibração em Molde.jsx. */
+  .folha { page:gabarito; margin:auto; break-inside:avoid; font:10pt Arial,sans-serif; }
   .folha + .folha { break-before:page; }
   .folha svg { display:block; overflow:hidden; }
+  .folha > svg { max-width:100%; height:auto; }
   .cabecalho-molde { height:11mm; gap:5mm; }
   .cabecalho-molde b { max-width:165mm; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .folha p { margin:1mm 0 2mm; }
@@ -220,3 +222,8 @@ td.tr { color: #1d4ed8; } td.co { color: #b91c1c; }
 .opcao-cotas {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;background:#fff7eb;border-radius:8px;padding:8px 10px;margin-bottom:12px}
 .opcao-cotas .check {margin:0}
 .previa-cotada svg {width:100%;height:auto;display:block}
+
+.calibracao {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;background:#f3f6fa;border-radius:8px;padding:8px 10px;margin:12px 0}
+.calibracao .campo {margin:0;gap:10px}
+.calibracao p {flex-basis:100%;margin:0;font-size:13px}
+.calibracao input[aria-invalid=true] {color:#b91c1c}

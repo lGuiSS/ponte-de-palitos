@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { referencia, TIPOS } from '../src/model.js';
+import { folhaCalibrada } from '../src/escala.js';
 import { paginar, distribuirGuias, W, H, aba } from '../src/paginacao.js';
 
 const exemplo=paginar(referencia('warren',{vao:540,altura:45*Math.sqrt(3),paineis:6}).nos,5);
@@ -36,3 +37,20 @@ for (const vao of [180,360,500,540,600,1080,2000]) for(const altura of [80,120,2
   total++;
 }
 console.log(total,'moldes verificados em A4');
+
+// Calibração: a folha padrão não muda e a ampliada continua dentro do A4.
+const quase=(a,b)=>assert(Math.abs(a-b)<1e-9,`${a} ≠ ${b}`);
+const padrao=folhaCalibrada();
+assert.deepEqual([padrao.fator,padrao.largura,padrao.util],[1,W,H]);
+quase(padrao.margemX,7);quase(padrao.margemY,7);
+for(const medida of [NaN,0,179,211]) assert.equal(folhaCalibrada(medida).fator,1);
+for(let medida=180;medida<=210;medida+=0.5) {
+  const f=folhaCalibrada(medida);
+  quase(f.fator*medida,200);
+  assert(f.margemX>=0.5 && f.margemY>=0.5);
+  assert(f.largura*f.fator+2*f.margemX<297 && f.altura*f.fator+2*f.margemY<210);
+}
+// 50 mm impressos com 48 mm: compensa sem perder área do molde.
+const reduzida=folhaCalibrada(192);
+assert.equal(reduzida.largura,W);assert.equal(reduzida.util,H);
+console.log('Calibração da impressora verificada');

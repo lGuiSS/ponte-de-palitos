@@ -16,7 +16,13 @@ function poseConfere(pc, b) {
 
 import assert from 'node:assert/strict';
 for (const tipo of Object.keys(TIPOS)) assert.ok(referencia(tipo).barras.length);
-const vazio = projetoInicial();
+// Palito real da turma: 112 × 10 × 2 mm.
+const inicial = projetoInicial();
+assert.deepEqual([inicial.palito.comprimento,inicial.palito.largura,inicial.palito.espessura],[112,10,2]);
+assert.equal(passoNos(inicial.palito),102);
+assert.equal(automatico(inicial).geometria.vao,612);
+// Os valores exatos abaixo foram calculados para palitos de 100 mm.
+const vazio = redimensionar(inicial,4,100);
 assert.equal(vazio.barras.length, 0);
 assert.equal(analisar(vazio).ok, false);
 assert.throws(() => montarProjeto(vazio, [{id:'b',a:'n0_0',b:'n4_0',camadas:1,grupo:'diagonal'}]));
