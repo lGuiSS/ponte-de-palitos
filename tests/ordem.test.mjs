@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { automatico, PADRAO, TIPOS, listaMateriais, espacamento, planoBarra, comprimento, alertasNos, analisar, importar } from '../src/model.js';
 import { ordemMontagem, numerarCortes } from '../src/ordem.js';
 
+// Os perfis curvos de 540 mm têm cortes exatos com palitos de 100 mm.
+const palito100={...PADRAO.palito,comprimento:100};
+
 for (const tipo of Object.keys(TIPOS)) for (const paineis of [4,6,9,10,12]) {
   for(const tabuleiro of [false,true]) {
     const p=automatico({...PADRAO,opcoes:{...PADRAO.opcoes,tabuleiro,travamentoSuperior:tabuleiro}},{tipo,paineis,altura:80});
@@ -55,7 +58,7 @@ for (const tipo of Object.keys(TIPOS)) for (const paineis of [4,6,9,10,12]) {
   }
 }
 for(const paineis of [6,7]){
-  const p=automatico({...PADRAO,versao:2,camadas:Object.fromEntries(Object.keys(PADRAO.camadas).map(c=>[c,1]))},
+  const p=automatico({...PADRAO,versao:2,palito:palito100,camadas:Object.fromEntries(Object.keys(PADRAO.camadas).map(c=>[c,1]))},
     {tipo:'warren_curva',vao:540,altura:paineis===6?77:75,largura:85,paineis});
   assert.deepEqual(importar(JSON.parse(JSON.stringify(p))),p);
   assert(analisar(p).ok);
@@ -67,7 +70,7 @@ for(const paineis of [6,7]){
 console.log('Triângulos, níveis e listas conferidos em',Object.keys(TIPOS).length*10,'configurações e nos dois perfis curvos');
 
 for(const [altura,largura] of [[75,75],[120,70]]){
-  const p=automatico({...PADRAO,versao:2,camadas:Object.fromEntries(Object.keys(PADRAO.camadas).map(c=>[c,1]))},
+  const p=automatico({...PADRAO,versao:2,palito:palito100,camadas:Object.fromEntries(Object.keys(PADRAO.camadas).map(c=>[c,1]))},
     {tipo:'arco',vao:540,altura,largura,paineis:8,arcoModulado:altura===75});
   assert.deepEqual(importar(JSON.parse(JSON.stringify(p))),p);
   assert(analisar(p).ok);

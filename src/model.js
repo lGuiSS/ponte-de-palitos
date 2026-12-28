@@ -21,7 +21,7 @@ export const PADRAO = {
   geometria: { tipo: 'warren', paineis: 4 },
   camadas: { banzo_inf: 3, banzo_sup: 3, diagonal: 2, montante: 2, transversina: 2 },
   opcoes: { ligacoes: 'articuladas', travamentoSuperior: true, tabuleiro: true, folgaTabuleiro: 2 },
-  palito: { comprimento: 100, largura: 10, espessura: 2, densidade: 0.6 },
+  palito: { comprimento: 112, largura: 10, espessura: 2, densidade: 0.6 },
   material: { E: 8000, ft: 10, fc: 8 },
   carga: { total: 100, modo: 'distribuida' }, // N (100 N ≈ 10 kgf)
 };

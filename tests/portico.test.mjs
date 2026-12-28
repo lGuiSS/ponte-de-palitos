@@ -10,7 +10,7 @@ assert.equal(analisar(viga).ok,false);
 viga.opcoes.ligacoes='rigidas';
 const r=analisar(viga);
 assert.ok(r.ok);
-const P=10, L=180, I=4*10**3/12;
+const P=10, L=viga.nos[2].x-viga.nos[0].x, I=4*10**3/12;
 perto(r.flecha,P*L**3/(48*viga.material.E*I));
 perto(r.barras.b0.V,P/2);
 perto(r.barras.b1.V,-P/2);
