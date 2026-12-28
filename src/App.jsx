@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Molde from './Molde.jsx';
 import Diagrama, {diagramas,valor} from './Diagrama.jsx';
 import Editor2D from './Editor2D.jsx';
+import { EXEMPLOS, criarExemplo, exemploAberto } from './exemplos.js';
 import { GRUPOS, TIPOS, N_PARA_KGF, analisar, automatico, planoBarra, minimoNo, alertasNos, ensaioFlexao, passoNos, redimensionar, montarProjeto, espacamento, importar, listaMateriais, projetoInicial, comprimento } from './model.js';
 
 const View3D = lazy(() => import('./View3D.jsx'));
@@ -155,6 +156,21 @@ export default function App() {
     });
     ev.target.value = '';
   };
+  const exemplo = useMemo(()=>exemploAberto(projeto),[projeto]);
+  const abrirExemplo = id => {
+    if (!id) return;
+    // O exemplo ocupa o desenho automático. O livre fica guardado e volta ao trocar o modo.
+    const substituido = auto ? projeto : outroDesenho;
+    if (substituido?.automatico && !exemploAberto(substituido) &&
+      !confirm('Abrir o exemplo substitui a sua ponte do desenho automático. Continuar?')) return;
+    if (!auto) guardarOutro(projeto);
+    setProjeto(criarExemplo(id));
+    setTela('editor');setLayout('2d');
+    setDocumento(i => i+1);
+    setTestado(null);
+    setAba('resultados');
+    setSelecao(null);
+  };
   const imagem3D = () => canvasRef.current && baixar(canvasRef.current.toDataURL('image/png'), `${projeto.nome || 'ponte'}-3d.png`);
   const novo = () => {
     guardarOutro(null);
@@ -200,6 +216,13 @@ export default function App() {
       <aside className="esquerda" aria-label="Configurações do projeto">
         <section>
           <h2><span className="passo">1</span>Planeje a ponte</h2>
+          <label className="campo"><span>Exemplo fácil</span>
+            <select value={exemplo} onChange={e=>abrirExemplo(e.target.value)}>
+              <option value="">Escolha</option>
+              {Object.entries(EXEMPLOS).map(([id,x])=><option key={id} value={id}>{x.nome.replace(' fácil','')} · {x.resumo}</option>)}
+            </select>
+          </label>
+          {exemplo && <p className="nota">{EXEMPLOS[exemplo].nota}</p>}
           <label className="campo"><span>Desenho</span>
             <select value={auto ? 'auto' : 'manual'} onChange={alternar}>
               <option value="manual">Livre</option>

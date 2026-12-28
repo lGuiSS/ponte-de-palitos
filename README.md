@@ -47,6 +47,17 @@ O PDF do molde sai com medidas exatas, mas alguns programas e impressoras reduze
 
 Uma régua de 50 mm que saiu com 48 mm corresponde a 192 mm na linha de teste. Com a correção ativa, o arquivo PDF fica maior que o tamanho real de propósito. Para outra impressora, refaça o teste ou volte o valor para 200.
 
+## Exemplos fáceis de montar
+Em **Planeje a ponte**, o campo **Exemplo fácil** abre a montagem mais simples de cada treliça para palitos de 112 × 10 × 2 mm. Foram escolhidas pela facilidade de corte, sem otimizar a resistência. Todas usam uma camada por barra e 90 mm entre laterais, o que deixa inteiras as travessas e a pista.
+
+| Exemplo | Vão × altura entre nós | Palitos na ponte | Cortes | Molde |
+|---|---|---|---|---|
+| Warren, 5 painéis | 510 × 88,3 mm | 84 | nenhum | [PDF](Exemplos-faceis/Warren-510x88.pdf) |
+| Pratt, 8 painéis | 560 × 70 mm | 106 | 42 de 80 mm | [PDF](Exemplos-faceis/Pratt-560x70.pdf) |
+| Howe, 8 painéis | 560 × 70 mm | 106 | 42 de 80 mm | [PDF](Exemplos-faceis/Howe-560x70.pdf) |
+
+Na Pratt e na Howe, as peças inclinadas são palitos inteiros que sobram 1,5 mm a mais em cada ponta. Por isso, algumas travessas ficam cerca de 1 mm fora do nível das outras.
+
 ## Projetos de 540 mm
 A pasta [Exemplos-540](Exemplos-540) contém nove projetos com seus moldes em PDF, com listas de corte para palitos de 112 × 10 × 2 mm. As duas folhas `Arco-540x90` não têm arquivo de projeto e continuam com cortes para palitos de 100 mm. Baixe um arquivo `.ponte.json` e use **Abrir** no aplicativo. As distâncias entre nós foram escolhidas para palitos de 100 mm, por isso quase todas as peças recebem um corte com palitos de 112 mm. A [Warren de 6 painéis](Exemplos-540/Warren-75-85.pdf) e a [Pratt de 9 painéis](Exemplos-540/Pratt-60-80.pdf) usam só três medidas de corte.
 
@@ -65,13 +76,14 @@ Para uma **ponte em arco com tirante inferior**, selecione Arco. O [arco de 75 m
 A **Warren curva** usa segmentos retos no banzo superior. Com uma camada por barra, largura de 85 mm e palitos de 100 × 10 × 2 mm, a [curva suave de 6 painéis](Exemplos-540/Warren-curva-77-85.pdf) tem 77 mm de altura e usa 95 palitos inteiros. Com palitos de 112 mm, essas peças precisam de corte. A [curva acentuada de 7 painéis](Exemplos-540/Warren-curva-75-85.pdf) tem 75 mm de altura e usa 92 inteiros e 12 peças cortadas com palitos de 100 mm. Os perfis de 6 e 7 painéis usam posições específicas dos nós. Para os demais números de painéis, o aplicativo usa uma parábola.
 
 ## Testes
-`npm test` verifica 128 configurações livres e 24 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a calibração da impressora, a paginação em 1008 configurações e os números de montagem em 60 configurações.
+`npm test` verifica 128 configurações livres e 24 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a calibração da impressora, a paginação em 1008 configurações e os números de montagem em 60 configurações, além das peças e ligações dos exemplos fáceis.
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).
 
 ## Estrutura
 - `src/model.js`: geração das treliças, análise estrutural e lista de materiais
+- `src/exemplos.js`: exemplos fáceis de montar
 - `src/Editor2D.jsx`: desenho/edição 2D em SVG
 - `src/palitos3d.js`: montagem 3D palito por palito (pontas arredondadas, deslocamento na espessura)
 - `src/View3D.jsx`: modelo 3D com @react-three/fiber
