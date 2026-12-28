@@ -1,3 +1,4 @@
+import Guia3D from './Guia3D.jsx';
 import {FilePlus2, FolderOpen, Save, Printer, ImageDown, Pencil, Box, DraftingCompass, Weight, Layers3, PackageOpen, ArrowRight, Plus, Minus, ScanLine, ChartNoAxesCombined, SlidersHorizontal, Menu, X} from 'lucide-react';
 import { CountUp, Palito, Marca } from './Oficina.jsx';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -56,6 +57,7 @@ function automaticoOuLivre(p) {
 
 export default function App() {
   const [projeto, setProjeto] = useState(carregar);
+  const [cotas,setCotas] = useState(false);
   const [molde, setMolde] = useState(false);
   const [selecao, setSelecao] = useState(null);
   const [colorir, setColorir] = useState(true);
@@ -313,6 +315,7 @@ export default function App() {
             <button key={k} aria-pressed={layout === k} className={layout === k ? 'ativo' : ''} onClick={() => setLayout(k)}>{k==='2d'?<DraftingCompass/>:<Box/>}{v}</button>
           ))}
           </div>
+          {layout==='2d' && !(analise.ok && grafico) && <label className="check"><input type="checkbox" checked={cotas} onChange={e=>setCotas(e.target.checked)}/> Cotas</label>}
           <div className="medidas"><span>Vão <b>{+g.vao.toFixed(1)} mm</b></span><span>Altura <b>{+g.altura.toFixed(1)} mm</b></span></div>
           {analise.ok && <>
           {layout==='2d' && <label className="campo"><span>Diagrama</span>
@@ -339,7 +342,7 @@ export default function App() {
               selecao={selecao}
               setSelecao={id => { setSelecao(id); if (id) {setAba('resultados');if (window.matchMedia?.('(max-width:960px)').matches) setTela('teste');} }}
               colorir={colorir && analise.ok}
-              mostrarValores={mostrarValores}
+              cotas={cotas} mostrarValores={mostrarValores}
             /></>}
           </div>
         ) : (
@@ -603,6 +606,7 @@ function Relatorio({ projeto, analise, materiais, eficiencia }) {
               })}
             </tbody>
           </table>
+          <Guia3D projeto={projeto} relatorio numerar={false}/>
           <div className="diagramas-impressos">
             <h2>Diagramas de uma lateral · Nós {analise.rigido?'rígidos':'articulados'}</h2>
             {Object.keys(diagramas).map(tipo=><Diagrama key={tipo} tipo={tipo} projeto={projeto} analise={analise} />)}

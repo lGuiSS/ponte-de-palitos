@@ -1,3 +1,4 @@
+import { Cotas, Coordenadas } from './Cotas.jsx';
 import {MousePointer2, Eraser, Plus, Magnet, Ruler} from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { GRUPOS, apoios, planoBarra, alertasNos, encaixes, pontaLivre, comprimento, grupoAutomatico, N_PARA_KGF, passoNos } from './model.js';
@@ -20,7 +21,7 @@ export function corUso(r, alvo) {
   return `rgb(${c.join(',')})`;
 }
 
-export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores }) {
+export default function Editor2D({ projeto, setProjeto, analise, selecao, setSelecao, colorir, mostrarValores, cotas }) {
   const [modo, setModo] = useState(projeto.automatico ? 'selecionar' : 'barra');
   const [inicioBarra, setInicioBarra] = useState(null);
   const { nos, barras } = projeto;
@@ -53,6 +54,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
   const vb = { x: minX - marg, y: -(maxY + marg), w: larg + 2 * marg, h: maxY - minY + 2 * marg };
   const esc = Math.min(L/32, vb.w / 750); // tamanho de traço proporcional
 
+  if(cotas) vb.h+=Math.max(0,esc*136-marg);
   const atualizar = (fn) => setProjeto((p) => ({ ...p, ...fn(p) }));
   const novoId = (pref, lista) => {
     let i = lista.length;
@@ -172,7 +174,7 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             {(() => {
               const a = porId[ap.fixo];
               const b = porId[ap.movel];
-              const y = -ap.yBase + r(85);
+              const y = cotas ? -minY+r(115) : -ap.yBase+r(85);
               return (
                 <>
                   <line x1={a.x} y1={y} x2={b.x} y2={y} stroke="#6b7280" strokeWidth={r(1)} />
@@ -277,8 +279,10 @@ export default function Editor2D({ projeto, setProjeto, analise, selecao, setSel
             strokeWidth={r(1.5)}
           >{avisos.has(n.id) && <title>Pouca sobra para colagem · {avisos.get(n.id).toFixed(2)} mm</title>}</circle>
         ))}
+        {cotas && <Cotas nos={nos} r={r}/>}
       </svg>
       </div>
+      {cotas && <Coordenadas projeto={projeto}/>}
       {avisos.size>0 && <div className="legenda"><span><i style={{background:'#ffda24'}} /> Amarelo · confira a colagem nas pontas</span></div>}
       <Legenda colorir={colorir} />
     </div>

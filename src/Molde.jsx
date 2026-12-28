@@ -1,3 +1,8 @@
+import {FolhaBordas, GuiasBorda, porPagina} from './FolhaBordas.jsx';
+import {medirBordas} from './bordas.js';
+import { FolhaCotada, nosPorFolha } from './Cotas.jsx';
+import Guia3D, {opcoesNos} from './Guia3D.jsx';
+import { espacamento } from './model.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { comprimento, planoBarra, alertasNos } from './model.js';
 
@@ -160,9 +165,17 @@ function GuiaCortes({itens,palito,ordem}) {
 
 export default function Molde({projeto,materiais,fechar}) {
   const dialogo = useRef(null);
+  const [bordas,setBordas]=useState(true);
+  const [cotar,setCotar]=useState(false);
   const [eixos,setEixos] = useState(true);
   const [projecao,setProjecao] = useState(true);
   const [cortes,setCortes] = useState(!!projeto.automatico);
+  const opcoes=useMemo(()=>opcoesNos(projeto),[projeto]);
+  const permite3D=opcoes.length>0 && espacamento(projeto).cabe;
+  const [prever,setPrever]=useState(false);
+  const [incluir3D,setIncluir3D]=useState(permite3D);
+  const [idNo,setIdNo]=useState(String(opcoes[0]?.no.id));
+  const alvo=opcoes.find(o=>String(o.no.id)===idNo);
   const [numerar,setNumerar] = useState(true);
   const ordem = useMemo(()=>ordemMontagem(projeto),[projeto]);
   const [aceita,setAceita] = useState(false);
@@ -170,12 +183,19 @@ export default function Molde({projeto,materiais,fechar}) {
   useEffect(()=>{dialogo.current.showModal();},[]);
   const dados = useMemo(()=>mapa(projeto),[projeto]);
   const max = Math.max(...dados.lados.map(b=>b.fileiras.length));
+  const pelasBordas=cotar && bordas && projeto.barras.length>0;
+  const Referencia=pelasBordas ? FolhaBordas : FolhaCotada;
+  const tamanho=pelasBordas ? porPagina : nosPorFolha;
   const desenho = <><Lateral {...{dados,eixos,projecao,camada}} />
+    {pelasBordas && <GuiasBorda dados={medirBordas(projeto)}/>}
     {numerar && <Numeros dados={dados} ordem={ordem} camada={projecao ? camada : 0}/>}</>;
   const folhas = eixos || projecao ? dados.folhas : [];
   const bloqueado = folhas.length>0 && !dados.nosNos && !aceita;
   const lista = numerar ? numerarCortes(materiais.cortes,ordem) : materiais.cortes;
   const paginas = bloqueado ? [] : distribuirGuias(folhas,cortes ? lista : []);
+  if(incluir3D && !bloqueado) paginas.splice(folhas.length,0,{vista3d:true,itens:[]});
+  const qtdCotas=Math.ceil((pelasBordas ? projeto.barras.length : projeto.nos.length)/tamanho);
+  if(cotar && !bloqueado) paginas.unshift(...Array.from({length:qtdCotas},(_,i)=>({inicio:i*tamanho,itens:[]})));
   const total = paginas.length;
   const titulo = [eixos && 'Eixos',projecao && (camada ? 'Projeção da camada '+camada : 'Projeção de todas as camadas')].filter(Boolean).join(' · ');
   return <>
@@ -185,28 +205,55 @@ export default function Molde({projeto,materiais,fechar}) {
         <label><input type="checkbox" checked={eixos} onChange={e=>setEixos(e.target.checked)} /> Eixos e nós</label>
         <label><input type="checkbox" checked={projecao} onChange={e=>setProjecao(e.target.checked)} /> Projeção tracejada</label>
         <label><input type="checkbox" checked={numerar} onChange={e=>setNumerar(e.target.checked)} /> Ordem de montagem</label>
+        <label><input type="checkbox" disabled={!permite3D} checked={incluir3D} onChange={e=>setIncluir3D(e.target.checked)} /> Vistas 3D e ligação</label>
         <label><input type="checkbox" checked={cortes} onChange={e=>setCortes(e.target.checked)} /> Lista de cortes</label>
       </div>
+      <div className="opcao-cotas">
+        <label className="check"><input type="checkbox" checked={cotar} onChange={e=>setCotar(e.target.checked)}/> Cotas para redesenhar à mão</label>
+        <button type="button" onClick={()=>{setCotar(true);setEixos(false);setProjecao(false);setIncluir3D(false);setCortes(false);}}>Somente cotas</button>
+      </div>
+      {cotar && <>
+        <label className="campo">Referência das cotas
+          <select value={bordas?'bordas':'nos'} onChange={e=>setBordas(e.target.value==='bordas')}>
+            <option value="bordas">Bordas dos palitos</option>
+            <option value="nos">Centros dos nós</option>
+          </select>
+        </label>
+        <p>{pelasBordas ? 'Trace as linhas laranja pelas coordenadas da tabela. Prolongue cada linha para enxergar o alinhamento depois de colocar o palito.' : 'Vista completa em A4 com medidas de centro a centro e coordenadas em mm.'} O desenho é reduzido.</p>
+        <div className="previa-cotada">{Array.from({length:qtdCotas},(_,i)=><FolhaCotada key={i} projeto={projeto} inicio={i*tamanho}/>)}</div>
+      </>}
+      {incluir3D && <label className="campo">Ampliar ligação
+        <select value={idNo} onChange={e=>setIdNo(e.target.value)}>
+          {opcoes.map(o=><option key={o.no.id} value={o.no.id}>{o.texto} · {o.grau} barras</option>)}
+        </select></label>}
       {projecao && max>1 && <label className="campo">Projeção dos palitos
         <select value={camada} onChange={e=>setCamada(Number(e.target.value))}>
           <option value={0}>Todas as camadas</option>
           {Array.from({length:max},(_,i)=><option key={i} value={i+1}>Camada {i+1}</option>)}
         </select></label>}
-      {!!folhas.length && <svg className="previa-molde" viewBox={dados.vista}>{desenho}<Divisoes dados={dados}/></svg>}
-      {numerar && <p><b>{ordem.etapas}</b><br/>Comece pela esquerda e feche um triângulo por vez. N1 é a face externa, junto ao molde. N2 fica sobre N1 e assim por diante. Encaixe sem cola e confira os níveis antes de colar. Espelhe a segunda lateral. Monte as peças transversais da esquerda para a direita.</p>}
+      {!!folhas.length && <svg className="previa-molde" viewBox={dados.vista}>{desenho}<Divisoes dados={dados}/>
+        {incluir3D && alvo && <circle cx={alvo.no.x} cy={-alvo.no.y} r={dados.r+2} fill="none" stroke="#ad4800" strokeWidth="1.8"/>}</svg>}
+      {incluir3D && <p>A folha 3D inclui a ponte inteira e duas ampliações do nó selecionado. As peças aparecem juntas e separadas por nível.</p>}
+      {incluir3D && <details className="prever-ligacao" onToggle={e=>setPrever(e.currentTarget.open)}>
+        <summary>Ver ponte e ligação em 3D</summary>
+        {prever && <Guia3D {...{projeto,alvo,ordem,numerar}}/>}
+      </details>}
+      {numerar && (folhas.length>0 || incluir3D || cortes) && <p><b>{ordem.etapas}</b><br/>Comece pela esquerda e feche um triângulo por vez. N1 é a face externa, junto ao molde. N2 fica sobre N1 e assim por diante. Encaixe sem cola e confira os níveis antes de colar. Espelhe a segunda lateral. Monte as peças transversais da esquerda para a direita.</p>}
       {!!folhas.length && <p>Use o molde nas duas laterais. {dados.cols} {dados.cols===1?'coluna':'colunas'} × {dados.linhas} {dados.linhas===1?'linha':'linhas'}.
         {folhas.length>1 && ' O tracejado laranja mostra as divisões do papel. Corte uma das folhas pela linha entre as cruzes e alinhe com as cruzes da outra.'}</p>}
       {folhas.length>1 && dados.nosNos && <p>Todas as divisões passam pelo centro dos nós.</p>}
       {!!folhas.length && !dados.nosNos && <label className="aviso-cola"><input type="checkbox" checked={aceita} onChange={e=>setAceita(e.target.checked)}/> O espaçamento dos nós impede o encaixe em A4 a 100%. Permitir divisões fora dos nós.</label>}
       {cortes && <p>A lista de cortes sai em folhas separadas no final da impressão. As peças da ponte completa são agrupadas por medida e tipo de ponta.</p>}
-      <p>Selecione A4 na horizontal, escala de 100% e desative cabeçalhos e rodapés. Confira os 50 mm da régua impressa antes de montar.</p>
+      <p>Selecione A4 na horizontal e desative cabeçalhos e rodapés. {(folhas.length>0 || cortes) && 'Use escala de 100% e confira os 50 mm da régua impressa antes de montar.'}</p>
       <button className="ativo" disabled={!total || bloqueado} onClick={()=>window.print()}>{total ? `Imprimir · ${total} ${total===1?'folha':'folhas'}` : bloqueado ? 'Confira as divisões acima' : 'Escolha o que imprimir'}</button>
     </dialog>
     <div className="folhas-molde">
-      {paginas.map(({i,j,fx,fy,itens},idx)=><div className="folha" key={idx}>
-        <div className="cabecalho-molde"><b>{projeto.nome} · {fx ? 'Lateral 1:1' : 'Cortes da ponte completa'}</b>
+      {paginas.map(({i,j,fx,fy,itens,vista3d,inicio},idx)=><div className="folha" key={idx}>
+        <div className="cabecalho-molde"><b>{projeto.nome} · {inicio!=null ? 'Vista lateral cotada' : vista3d ? 'Montagem 3D' : fx ? 'Lateral 1:1' : 'Cortes da ponte completa'}</b>
           <span>{fx && `Linha ${j+1}/${dados.linhas} · Coluna ${i+1}/${dados.cols} · `}Folha {idx+1}/{total}</span>
-          {!fx && <Regua/>}</div>
+          {!fx && !vista3d && inicio==null && <Regua/>}</div>
+        {inicio!=null && <Referencia projeto={projeto} inicio={inicio}/>}
+        {vista3d && <Guia3D {...{projeto,alvo,ordem,numerar}}/>}
         {fx && <>
           <svg style={{margin:'auto'}} width={fx.tamanho+'mm'} height={fy.tamanho+'mm'} viewBox={`0 0 ${fx.tamanho} ${fy.tamanho}`}>
             <g transform={`translate(${-fx.de} ${-fy.de})`}>{desenho}</g>

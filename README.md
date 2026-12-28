@@ -26,7 +26,14 @@ O app centraliza um palito inteiro quando a sobra por ponta está entre o mínim
 ## Ensaio de flexão
 Na seção 5, informe o vão entre apoios, o acréscimo de massa e a variação de flecha no meio do vão, no trecho elástico. Meça a largura e a espessura do palito deitado. O E aparente pode ser aplicado ao projeto. A resistência à flexão, calculada apenas com dados de ruptura, não substitui as resistências à tração e à compressão. [Método de carga central do Canadian Wood Council](https://cwc.ca/wp-content/uploads/2025/08/Lab-1-Flexural-Timber_FINAL.pdf#page=10).
 
+## Medir sem impressora
+Na vista 2D, ative **Cotas** para ver as distâncias horizontais entre os centros dos nós, a altura e a tabela de coordenadas em milímetros. A origem é o apoio esquerdo. As medidas representam os eixos, sem o avanço das pontas dos palitos.
+
+Em **Imprimir molde**, marque **Cotas para redesenhar à mão** para incluir a vista lateral reduzida antes do gabarito 1:1. Escolha **Bordas dos palitos** para marcar as linhas de encosto ou **Centros dos nós** para localizar os eixos. A folha de bordas mostra dois pontos por barra e desconta a largura dos montantes nos espaços livres. O atalho **Somente cotas** permite salvar só a referência em PDF. Use as medidas indicadas na folha para reproduzir a ponte com régua e esquadro.
+
 ## Molde e guia de cortes
+Em **Imprimir molde**, escolha o nó no campo **Ampliar ligação**. A opção **Ver ponte e ligação em 3D** mostra a montagem na tela. Desmarque **Vistas 3D e ligação** para economizar a folha adicional. A vista separada afasta as barras apenas para mostrar a ordem dos níveis. O relatório escolhe automaticamente um dos nós com mais barras.
+
 Use **Imprimir molde** após inserir a primeira barra. Selecione eixos, projeção tracejada dos palitos por camada ou lista de cortes. O molde lateral é dividido em folhas A4 na horizontal com 7 mm em comum. As divisões passam pelos nós. Quando isso é impossível, o aplicativo solicita autorização para dividir fora deles. Imprima a 100%, meça a régua de 50 mm e alinhe as cruzes de folhas vizinhas. Use o mesmo molde para as duas laterais.
 
 Ative **Ordem de montagem** para conferir os números das peças no molde e na lista de cortes. Comece pela esquerda e feche um triângulo de cada vez. O número azul indica a sequência e N1, N2 e seguintes indicam a posição na espessura. N1 fica junto ao papel. Faça um ensaio sem cola e use calços para reservar as posições inferiores. Repita a sequência na segunda lateral e espelhe uma delas. A lista de cortes ocupa folhas separadas no final da impressão.
