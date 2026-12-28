@@ -29,7 +29,7 @@ Na seção 5, informe o vão entre apoios, o acréscimo de massa e a variação 
 ## Medir sem impressora
 Na vista 2D, ative **Cotas** para ver as distâncias horizontais entre os centros dos nós, a altura e a tabela de coordenadas em milímetros. A origem é o apoio esquerdo. As medidas representam os eixos, sem o avanço das pontas dos palitos.
 
-Em **Imprimir molde**, marque **Cotas para redesenhar à mão** para incluir a vista lateral reduzida antes do gabarito 1:1. Escolha **Bordas dos palitos** para marcar as linhas de encosto ou **Centros dos nós** para localizar os eixos. A folha de bordas mostra dois pontos por barra e desconta a largura dos montantes nos espaços livres. O atalho **Somente cotas** permite salvar só a referência em PDF. Use as medidas indicadas na folha para reproduzir a ponte com régua e esquadro.
+Em **Imprimir molde**, marque **Cotas para redesenhar à mão** para incluir a vista lateral reduzida antes do gabarito 1:1. A opção padrão, **Comprimentos e ângulos**, mostra o comprimento de cada barra entre os centros dos nós e os ângulos entre barras vizinhas. Com régua e transferidor, trace a base e feche um triângulo por vez. Em treliças com muitos painéis, as medidas que não cabem no desenho aparecem em uma lista. A opção **Coordenadas das bordas** mostra dois pontos por barra e desconta a largura dos montantes nos espaços livres. O atalho **Somente cotas** permite salvar só a referência em PDF. Use as medidas indicadas na folha, sem medir o desenho.
 
 ## Molde e guia de cortes
 Em **Imprimir molde**, escolha o nó no campo **Ampliar ligação**. A opção **Ver ponte e ligação em 3D** mostra a montagem na tela. Desmarque **Vistas 3D e ligação** para economizar a folha adicional. A vista separada afasta as barras apenas para mostrar a ordem dos níveis. O relatório escolhe automaticamente um dos nós com mais barras.
@@ -76,7 +76,7 @@ Para uma **ponte em arco com tirante inferior**, selecione Arco. O [arco de 75 m
 A **Warren curva** usa segmentos retos no banzo superior. Com uma camada por barra, largura de 85 mm e palitos de 100 × 10 × 2 mm, a [curva suave de 6 painéis](Exemplos-540/Warren-curva-77-85.pdf) tem 77 mm de altura e usa 95 palitos inteiros. Com palitos de 112 mm, essas peças precisam de corte. A [curva acentuada de 7 painéis](Exemplos-540/Warren-curva-75-85.pdf) tem 75 mm de altura e usa 92 inteiros e 12 peças cortadas com palitos de 100 mm. Os perfis de 6 e 7 painéis usam posições específicas dos nós. Para os demais números de painéis, o aplicativo usa uma parábola.
 
 ## Testes
-`npm test` verifica 128 configurações livres e 24 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a calibração da impressora, a paginação em 1008 configurações e os números de montagem em 60 configurações, além das peças e ligações dos exemplos fáceis.
+`npm test` verifica 128 configurações livres e 24 automáticas, incluindo comprimentos, análise, contagem, sobreposições e limites de espessura das laterais. Também confere a calibração da impressora, a paginação em 1008 configurações e os números de montagem em 60 configurações, além das peças e ligações dos exemplos fáceis e das cotas e ângulos em 126 treliças.
 
 ## Publicação
 Cada push na branch `main` roda os testes, faz o build e publica no GitHub Pages (`.github/workflows/deploy.yml`).

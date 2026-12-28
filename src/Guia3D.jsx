@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef, useMemo} from 'react';
 import { GRUPOS, comprimento, ajusteBarra } from './model.js';
 import { ordemMontagem, intervalos } from './ordem.js';
 import { vistasDaPonte } from './projecao3d.js';
-import { pontosCotados } from './Cotas.jsx';
+import { pontosCotados } from './angulos.js';
 
 const mm=v=>String(+v.toFixed(2)).replace('.',',');
 export function opcoesNos(projeto) {

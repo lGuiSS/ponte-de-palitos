@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:single": "vite build --mode single",
     "preview": "vite preview",
-    "test": "node tests/portico.test.mjs && node tests/sobreposicao.test.mjs && node tests/paginacao.test.mjs && node tests/ordem.test.mjs && node tests/exemplos.test.mjs"
+    "test": "node tests/portico.test.mjs && node tests/sobreposicao.test.mjs && node tests/paginacao.test.mjs && node tests/ordem.test.mjs && node tests/exemplos.test.mjs && node tests/angulos.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

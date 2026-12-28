@@ -1,6 +1,7 @@
 import {FolhaBordas, GuiasBorda, porPagina} from './FolhaBordas.jsx';
 import {medirBordas} from './bordas.js';
-import { FolhaCotada, nosPorFolha } from './Cotas.jsx';
+import { FolhaCotada } from './Cotas.jsx';
+import { folhasCotadas } from './angulos.js';
 import Guia3D, {opcoesNos} from './Guia3D.jsx';
 import { espacamento } from './model.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -185,7 +186,7 @@ function FolhaTeste() {
 
 export default function Molde({projeto,materiais,fechar}) {
   const dialogo = useRef(null);
-  const [bordas,setBordas]=useState(true);
+  const [bordas,setBordas]=useState(false);
   const [cotar,setCotar]=useState(false);
   const [eixos,setEixos] = useState(true);
   const [projecao,setProjecao] = useState(true);
@@ -215,7 +216,7 @@ export default function Molde({projeto,materiais,fechar}) {
   const max = Math.max(...dados.lados.map(b=>b.fileiras.length));
   const pelasBordas=cotar && bordas && projeto.barras.length>0;
   const Referencia=pelasBordas ? FolhaBordas : FolhaCotada;
-  const tamanho=pelasBordas ? porPagina : nosPorFolha;
+  const tamanho=pelasBordas ? porPagina : 1;
   const desenho = <><Lateral {...{dados,eixos,projecao,camada}} />
     {pelasBordas && <GuiasBorda dados={medirBordas(projeto)}/>}
     {numerar && <Numeros dados={dados} ordem={ordem} camada={projecao ? camada : 0}/>}</>;
@@ -224,7 +225,7 @@ export default function Molde({projeto,materiais,fechar}) {
   const lista = numerar ? numerarCortes(materiais.cortes,ordem) : materiais.cortes;
   const paginas = bloqueado ? [] : distribuirGuias(folhas,cortes ? lista : []);
   if(incluir3D && !bloqueado) paginas.splice(folhas.length,0,{vista3d:true,itens:[]});
-  const qtdCotas=Math.ceil((pelasBordas ? projeto.barras.length : projeto.nos.length)/tamanho);
+  const qtdCotas=useMemo(()=>!cotar ? 0 : pelasBordas ? Math.ceil(projeto.barras.length/porPagina) : folhasCotadas(projeto),[cotar,pelasBordas,projeto]);
   if(cotar && !bloqueado) paginas.unshift(...Array.from({length:qtdCotas},(_,i)=>({inicio:i*tamanho,itens:[]})));
   const total = paginas.length;
   const titulo = [eixos && 'Eixos',projecao && (camada ? 'Projeção da camada '+camada : 'Projeção de todas as camadas')].filter(Boolean).join(' · ');
@@ -245,12 +246,12 @@ export default function Molde({projeto,materiais,fechar}) {
       {cotar && <>
         <label className="campo">Referência das cotas
           <select value={bordas?'bordas':'nos'} onChange={e=>setBordas(e.target.value==='bordas')}>
-            <option value="bordas">Bordas dos palitos</option>
-            <option value="nos">Centros dos nós</option>
+            <option value="nos">Comprimentos e ângulos</option>
+            <option value="bordas">Coordenadas das bordas</option>
           </select>
         </label>
-        <p>{pelasBordas ? 'Trace as linhas laranja pelas coordenadas da tabela. Prolongue cada linha para enxergar o alinhamento depois de colocar o palito.' : 'Vista completa em A4 com medidas de centro a centro e coordenadas em mm.'} O desenho é reduzido.</p>
-        <div className="previa-cotada">{Array.from({length:qtdCotas},(_,i)=><FolhaCotada key={i} projeto={projeto} inicio={i*tamanho}/>)}</div>
+        <p>{pelasBordas ? 'Trace as linhas laranja pelas coordenadas da tabela. Prolongue cada linha para enxergar o alinhamento depois de colocar o palito.' : 'Vista completa em A4 com o comprimento das barras, de centro a centro dos nós, e os ângulos entre elas.'} O desenho é reduzido.</p>
+        <div className="previa-cotada">{Array.from({length:qtdCotas},(_,i)=><Referencia key={i} projeto={projeto} inicio={i*tamanho}/>)}</div>
       </>}
       {incluir3D && <label className="campo">Ampliar ligação
         <select value={idNo} onChange={e=>setIdNo(e.target.value)}>
